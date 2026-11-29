@@ -127,6 +127,7 @@ table.grid.mo tr.deptrow td{min-width:0}
 #splash p{margin:0;font-size:15px;opacity:.92;text-shadow:0 1px 8px rgba(0,30,90,.4)}
 @media (min-aspect-ratio:1/1){#splash img{max-height:60vh;object-fit:contain}}
 .dl{position:sticky;left:10px;display:inline-block}
+.jc{font-size:26px;letter-spacing:.14em;font-weight:800}
 </style>
 </head>
 <body>
@@ -161,12 +162,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
-var APP_VERSION='2026-11-29 · One Team · Sunday weeks, team month, updates, themes';
-var KEY_DATA='tsched_data_v1',KEY_DEV='tsched_devpins_v1',KEY_SESS='tsched_session_v1',KEY_LOCK='tsched_lock_v1';
+var APP_VERSION='2026-11-29 · One Team · shared server, accounts + admin roles';
+
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 var store={get:function(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){toast('Could not save on this device (storage full or blocked).');return false;}},del:function(k){try{localStorage.removeItem(k);}catch(e){}}};
-var sess={get:function(){try{return JSON.parse(sessionStorage.getItem(KEY_SESS)||localStorage.getItem(KEY_SESS)||'null');}catch(e){return null;}},set:function(v){try{localStorage.setItem(KEY_SESS,JSON.stringify(v));}catch(e){}},del:function(){try{localStorage.removeItem(KEY_SESS);sessionStorage.removeItem(KEY_SESS);}catch(e){}}};
 function toast(m){var t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(function(){t.remove();},3200);}
 function normKey(n){return String(n||'').toLowerCase().replace(/\s+/g,' ').trim();}
 function pad(n){return String(n).padStart(2,'0');}
@@ -421,7 +421,7 @@ function parseSheet(sheet,defYear){
 /* ---------- Data model ---------- */
 var S={data:null,idx:null,user:null,tab:'me',view:'week',weekStart:null,monthStart:null,dept:'All',q:'',dayIso:null,pending:null};
 function buildIndex(data){
-  var parsed=data.sheets.map(function(sh){return parseSheet(sh);});
+  var server=!!data.server,parsed=server?[]:data.sheets.map(function(sh){return parseSheet(sh);});
   var layers=data.layers||{},ed=data.edits||{},crew=data.crew||{},adds=crew.adds||[],rem=crew.removed||[],ren=crew.renames||{};
   var base={},order=[];
   function B(d){if(!base[d]){base[d]={people:new Map(),entries:[],starts:[]};order.push(d);}return base[d];}
@@ -438,10 +438,11 @@ function buildIndex(data){
     b.entries=b.entries.filter(function(e){return !inL(e.k);}).concat(L.entries||[]);
     b.starts=b.starts.filter(function(e){return !inL(e.k);}).concat(L.starts||[]);
     if(L.people&&L.people.length){b.people=new Map();L.people.forEach(function(n){addP(b,n);});}
-    (L.entries||[]).forEach(function(e){addP(b,e.person);});
+    if(!server)(L.entries||[]).forEach(function(e){addP(b,e.person);});
   });
   rem.forEach(function(r){var i=r.indexOf('|'),k=r.slice(0,i),d=r.slice(i+1);if(base[d])base[d].people.delete(k);});
   adds.forEach(function(a){addP(B(a.dept),a.name);});
+  if(server)(data.users||[]).forEach(function(u){(u.depts||[]).forEach(function(d){B(d).people.set(u.key,u.name);});});
   var starts=new Map(),people=new Map(),cells=new Map(),min=null,max=null,weekly=false,dated=false,depts=[];
   function track(k){if(k.charAt(0)==='d'&&k.length===2){weekly=true;return;}dated=true;if(!min||k<min)min=k;if(!max||k>max)max=k;}
   order.forEach(function(d){
@@ -455,6 +456,7 @@ function buildIndex(data){
     base[d].people.forEach(function(name,k){var p=people.get(k);if(!p){p={key:k,name:ren[k]||name,depts:[]};people.set(k,p);}if(p.depts.indexOf(d)<0)p.depts.push(d);});
     if(depts.indexOf(d)<0)depts.push(d);
   });
+  if(server)(data.users||[]).forEach(function(u){if(!people.has(u.key))people.set(u.key,{key:u.key,name:ren[u.key]||u.name,depts:[]});});
   var list=Array.from(people.values()).sort(function(a,b){return a.name.localeCompare(b.name);});
   return {parsed:parsed,people:people,list:list,cells:cells,starts:starts,min:min,max:max,weekly:weekly&&!dated,mixed:weekly&&dated,depts:depts};
 }
@@ -467,13 +469,8 @@ function themeSeg(){var t=getTheme();return '<div class="seg" id="themeSeg">'+[[
 function bindTheme(root){var seg=root.querySelector('#themeSeg');if(!seg)return;seg.querySelectorAll('[data-th]').forEach(function(b){b.onclick=function(){setTheme(b.getAttribute('data-th'));seg.querySelectorAll('[data-th]').forEach(function(x){x.classList.toggle('on',x===b);});};});}
 function seenAt(){try{return +localStorage.getItem(KEY_SEEN)||0;}catch(e){return 0;}}
 function unseenCount(){var a=(S.data&&S.data.audit)||[],t=seenAt();var me=S.user&&S.user.name;return a.filter(function(l){return l.t>t&&l.by!==me;}).length;}
-/* ---------- Roles, edits, audit ---------- */
-function myRole(){if(S.master)return {all:true,depts:[],master:true};var u=S.user,r=u&&S.data&&S.data.roles&&S.data.roles[u.key];if(!r)return null;return {all:!!r.all,depts:r.depts||[]};}
 function canDept(d){var r=myRole();return !!r&&(r.all||r.depts.indexOf(d)>=0);}
 function adminDepts(){var r=myRole();if(!r)return [];return r.all?S.idx.depts.slice():S.idx.depts.filter(function(d){return r.depts.indexOf(d)>=0;});}
-function ensureData(){var d=S.data;d.roles=d.roles||{};d.crew=d.crew||{};d.crew.adds=d.crew.adds||[];d.crew.removed=d.crew.removed||[];d.crew.renames=d.crew.renames||{};d.layers=d.layers||{};d.edits=d.edits||{};d.edits.cells=d.edits.cells||{};d.edits.starts=d.edits.starts||{};d.audit=d.audit||[];d.pinHashes=d.pinHashes||{};}
-function logChange(what,meta){var d=S.data;d.audit=d.audit||[];var by=S.user?S.user.name:'Master admin';d.audit.unshift({t:Date.now(),by:by,what:what,m:meta||{}});d.audit=d.audit.slice(0,150);}
-function commit(what,meta){ensureData();if(what)logChange(what,meta);if(!saveData())return false;try{S.idx=buildIndex(S.data);}catch(e){console.error(e);toast('Could not apply that change.');return false;}return true;}
 function cellText(pk,dept,iso){var m=S.idx.cells.get(pk+'|'+dept);if(!m)return '';if(m.has(iso))return m.get(iso);return m.get('d'+dowOf(iso))||'';}
 var DEFAULT_CODES={'X':{type:'work',label:''},'NS':{type:'off',label:''},'O':{type:'off',label:''},'V':{type:'leave',label:''},'4V':{type:'leave',label:''},'.':{type:'off',label:''}};
 function codeInfo(t){var k=String(t||'').trim().toUpperCase();return (S.data&&S.data.codes&&S.data.codes[k])||DEFAULT_CODES[k]||null;}
@@ -496,26 +493,84 @@ function shortTime(t){return String(t).replace(/(\d{1,2}):00\s*([AaPp])\.?[Mm]\.
 function chip(t,dflt){var txt=String(t||'').trim();var cls=shiftClass(txt),lb=codeLabel(txt);return '<span class="chip '+cls+'"'+(lb?' title="'+esc(lb)+'"':'')+'>'+esc(cls==='off'&&!txt?(dflt||'Off'):shortTime(txt))+'</span>';}
 function isOff(t){return shiftClass(t)==='off';}
 
-/* ---------- Persistence ---------- */
-function loadData(){var d=store.get(KEY_DATA,null);if(d&&d.sheets){S.data=d;try{S.idx=buildIndex(d);}catch(e){console.error(e);S.data=null;S.idx=null;}}}
-function saveData(){return store.set(KEY_DATA,S.data);}
-function devPins(){return store.get(KEY_DEV,{});}
+/* ---------- Server connection ---------- */
+var KEY_API='tsched_api_v1',KEY_TOK='tsched_token_v2',KEY_CACHE='tsched_cache_v2';
+var DEFAULT_API=''; /* put your worker address here, e.g. 'https://oneteam.yourname.workers.dev' (or leave empty and the app asks once) */
+function apiBase(){return String(DEFAULT_API||store.get(KEY_API,'')||'').replace(/\/+$/,'');}
+async function api(path,body,opt){
+  var base=apiBase();if(!base)throw {code:'no_api',message:'No server address is set.'};
+  var h={'Content-Type':'application/json'},tok=store.get(KEY_TOK,null);if(tok&&!(opt&&opt.noAuth))h.Authorization='Bearer '+tok;
+  var res;try{res=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:h,body:body===undefined?undefined:JSON.stringify(body)});}catch(e){throw {code:'network',message:'Cannot reach the server. Check your connection.'};}
+  var j={};try{j=await res.json();}catch(e){}
+  if(!res.ok){var err={status:res.status,code:j.error||'error',message:j.message||'Something went wrong.'};if(res.status===401&&err.code==='signed_out'&&tok)signedOut(true);throw err;}
+  return j;
+}
+function signedOut(silent){store.del(KEY_TOK);S.me=null;S.data=null;S.idx=null;S.user=null;S.rev=0;S.edit=false;if(!silent)return;if(silent===true){toast('You were signed out. Please sign in again.');render();}}
+function isUnlocked(){return !!(S.me&&S.me.unlockUntil>Date.now());}
+function applyState(st){
+  S.me=st.me;
+  if(st.unchanged)return false;
+  S.rev=st.rev;S.data={server:true,users:st.users,layers:st.layers,edits:st.edits,codes:st.codes,audit:st.audit,joinCodes:st.joinCodes||{}};
+  S.idx=buildIndex(S.data);
+  var p=S.idx.people.get(S.me.key);S.user=p||{key:S.me.key,name:S.me.name,depts:[]};
+  return true;
+}
+async function refresh(force){var st=await api('/state'+(force||!S.rev?'':'?since='+S.rev));var changed=applyState(st);if(changed&&!st.unchanged)store.set(KEY_CACHE,st);return changed;}
+function promptUnlock(){
+  return new Promise(function(res){var done=false;
+    sheetModal('Unlock admin tools','<p class="muted small" style="margin:0 0 8px">Enter your PIN to use admin tools. They lock again after 15 minutes without use.</p><input type="password" inputmode="numeric" maxlength="8" id="upin" autocomplete="current-password"><div id="uerr" class="small" style="color:var(--danger);min-height:20px;margin:6px 0"></div><button class="btn block" id="ugo">Unlock</button>',function(root,close){
+      var inp=root.querySelector('#upin');inp.focus();
+      async function go(){try{var r=await api('/auth/unlock',{pin:inp.value});S.me=r.me;done=true;close();res(true);}catch(e){root.querySelector('#uerr').textContent=e.message||'Could not unlock.';inp.value='';}}
+      root.querySelector('#ugo').onclick=go;inp.onkeydown=function(e){if(e.key==='Enter')go();};
+    },function(){if(!done)res(false);});
+  });
+}
+async function adminApi(path,body){
+  try{var r=await api(path,body);if(S.me)S.me.unlockUntil=Date.now()+14*60000;return r;}
+  catch(e){if(e&&e.code==='locked'){var ok=await promptUnlock();if(ok)return adminApi(path,body);}throw e;}
+}
+async function doAdmin(path,body,okMsg){
+  try{await adminApi(path,body);await refresh(true);if(okMsg)toast(okMsg);return true;}
+  catch(e){if(e&&e.message)toast(e.message);return false;}
+}
+function myRole(){var m=S.me;if(!m)return null;if(m.role==='owner'||m.role==='admin')return {all:true,depts:[],role:m.role};if(m.role==='deptadmin')return {all:false,depts:m.adminDepts||[],role:m.role};return null;}
+function roleLabel(m){return m.role==='owner'?'Owner':m.role==='admin'?'Administrator · all departments':m.role==='deptadmin'?'Department admin · '+(m.adminDepts||[]).join(', '):'';}
 
 /* ---------- Rendering shell ---------- */
 var $app=document.getElementById('app'),$layer=document.getElementById('layer');
 function render(){
   $layer.innerHTML='';
-  if(!S.data||!S.idx){return renderSetup();}
-  var s=sess.get();
-  if(s&&S.idx.people.has(s.key)){S.user=S.idx.people.get(s.key);}else{S.user=null;}
-  if(!S.user)return renderLogin();
+  if(!apiBase())return renderConnect();
+  if(!S.me||!S.idx||!S.user)return renderLogin();
+  if(S.me.mustChange)return renderForcePin();
   renderMain();
+}
+async function boot(){
+  if(!apiBase())return render();
+  if(!store.get(KEY_TOK,null))return render();
+  try{await refresh(true);}
+  catch(e){
+    if(e&&e.code==='network'){var c=store.get(KEY_CACHE,null);if(c){try{applyState(c);S.offline=true;}catch(x){}}}
+  }
+  render();startPolling();
+}
+var pollTimer=null;
+function startPolling(){
+  if(pollTimer)return;
+  function tick(){
+    if(document.hidden||!S.me||S.offline&&false)return;
+    if(document.querySelector('.sheetbg'))return;
+    var ae=document.activeElement;if(ae&&(ae.tagName==='INPUT'||ae.tagName==='SELECT'))return;
+    refresh(false).then(function(changed){S.offline=false;if(changed)render();else if(S.me&&S.tab==='updates'===false){}}).catch(function(e){if(e&&e.code==='network')S.offline=true;});
+  }
+  pollTimer=setInterval(tick,45000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)tick();});
 }
 
 /* ---------- Shift codes ---------- */
-function collectCodes(sheets){
+function collectCodes(data){
   var cnt={};
-  sheets.forEach(function(sh){var r=parseSheet(sh);if(r.meta.kind!=='dept')return;r.entries.forEach(function(e){var t=String(e.text).trim();if(!t||t.length>14||/\d\s*[-–]\s*\d|\d[ap]m?\b/i.test(t))return;var k=t.toUpperCase();cnt[k]=(cnt[k]||0)+1;});});
+  Object.keys(data.layers||{}).forEach(function(d){(data.layers[d].entries||[]).forEach(function(e){var t=String(e.text).trim();if(!t||t.length>14||/\d\s*[-–]\s*\d|\d[ap]m?\b/i.test(t))return;var k=t.toUpperCase();cnt[k]=(cnt[k]||0)+1;});});
   return Object.keys(cnt).map(function(k){return {code:k,n:cnt[k]};}).sort(function(a,b){return b.n-a.n;}).slice(0,40);
 }
 function codesEditorHtml(list,map){
@@ -528,30 +583,6 @@ function readCodesEditor(root){
   var map={};root.querySelectorAll('[data-code]').forEach(function(r){map[r.getAttribute('data-code')]={type:r.querySelector('[data-ct]').value,label:r.querySelector('[data-cl]').value.trim().slice(0,60)};});return map;
 }
 
-/* ---------- Setup + import review ---------- */
-function renderSetup(){
-  $app.innerHTML='<div class="center"><h1>One Team</h1><p class="muted">Load your Excel schedule. Each tab is read as a department, and everyone in it gets their own view.</p>'+
-  '<div class="drop" id="drop"><div style="font-size:30px">📄</div><p style="margin:6px 0 12px"><b>Drop your .xlsx here</b><br><span class="muted small">or choose a file</span></p><input type="file" id="file" accept=".xlsx,.xlsm,.xls,.csv" class="hidden"><button class="btn" id="pick">Choose Excel file</button></div>'+
-  '<p class="small muted" style="margin-top:14px">Your file is read in this browser only. Nothing is uploaded anywhere.</p>'+
-  '<button class="btn sec block" id="sample" style="margin-top:6px">Try it with sample data</button></div>';
-  var drop=document.getElementById('drop'),file=document.getElementById('file');
-  document.getElementById('pick').onclick=function(){file.click();};
-  file.onchange=function(){if(file.files[0])handleFile(file.files[0]);};
-  ['dragover','dragenter'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add('over');});});
-  ['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('over');});});
-  drop.addEventListener('drop',function(e){if(e.dataTransfer.files[0])handleFile(e.dataTransfer.files[0]);});
-  document.getElementById('sample').onclick=function(){startReview(sampleSheets(),'Sample schedule',true);};
-}
-function handleFile(f){
-  var rd=new FileReader();
-  rd.onload=function(){try{var sheets=readWorkbook(new Uint8Array(rd.result));if(!sheets.length)throw new Error('empty');startReview(sheets,f.name,false);}catch(e){console.error(e);toast('That file could not be read. Is it a valid Excel file?');}};
-  rd.onerror=function(){toast('Could not open that file.');};
-  rd.readAsArrayBuffer(f);
-}
-function startReview(sheets,fileName,demo,replacing,fresh){
-  S.pending={sheets:sheets,fileName:fileName,demo:demo,replacing:!!replacing,fresh:!!fresh};
-  renderReview();
-}
 function summarize(sh){
   var r=parseSheet(sh),m=r.meta,txt;
   if(m.kind==='skip')txt='Skipped';
@@ -560,184 +591,128 @@ function summarize(sh){
   else txt=(m.layout==='grid'?'Grid':'List')+' layout · '+(m.blocks&&m.blocks.length>1?m.blocks.length+' groups ('+m.blocks.map(function(b){return b.dept+' '+b.people;}).join(', ')+') · ':(m.blocks&&m.blocks.length===1?'group "'+m.blocks[0].dept+'" · ':''))+m.people+' people · '+(m.weekly?'weekly pattern (Sun–Sat)':(m.min?fmtShort(m.min)+' – '+fmtShort(m.max)+(m.max.slice(0,4)!==m.min.slice(0,4)?'':', '+m.max.slice(0,4)):''))+(m.startDays?' · crew start times found':'');
   return {r:r,txt:txt};
 }
-function renderReview(){
-  var P=S.pending,hasAdmin=!!(S.data&&S.data.adminHash);
-  var html='<div style="max-width:640px;margin:20px auto 0"><h1 style="font-size:22px;margin:0 0 4px">Check what was found</h1><p class="muted" style="margin:0 0 12px">'+esc(P.fileName)+'. Fix anything that looks wrong, then save.</p>';
-  P.sheets.forEach(function(sh,i){
-    var sm=summarize(sh),o=sh.opts||{},m=sm.r.meta,ok=m.kind==='dept'&&(m.layout==='grid'||m.layout==='list')&&m.people>0||m.kind==='pins';
-    html+='<div class="card" data-sheet="'+i+'"><div class="row"><b style="flex:1">'+esc(sh.name)+'</b><span class="pill" style="'+(ok?'':'background:#fee2e2;color:#b91c1c')+'">'+(ok?'OK':'Needs a look')+'</span></div><div class="small muted" style="margin:4px 0 6px">'+esc(sm.txt)+'</div>';
-    sm.r.meta.warnings.forEach(function(w){html+='<div class="warn">'+esc(w)+'</div>';});
-    if(m.blocks&&m.blocks.length){html+='<div class="small" style="margin-top:6px"><span class="muted">Crew start times:</span> '+m.blocks.map(function(b){return esc(b.dept)+(b.starts?' ✓ '+b.starts+' days':' <b style="color:#b45309">not found</b>');}).join(' · ')+'</div>';}
-    var names=sm.r.people.slice(0,6).map(function(p){return esc(p.name);}).join(', ');
-    if(names)html+='<div class="small" style="margin-top:6px"><span class="muted">People:</span> '+names+(sm.r.people.length>6?', …':'')+'</div>';
-    html+='<details style="margin-top:6px"><summary>Advanced</summary><label class="f">Layout</label><select data-opt="layout"><option value="auto"'+(o.layout==='auto'?' selected':'')+'>Detect automatically</option><option value="grid"'+(o.layout==='grid'?' selected':'')+'>Grid: names down the side, dates across</option><option value="list"'+(o.layout==='list'?' selected':'')+'>List: one row per person per day</option><option value="skip"'+(o.layout==='skip'?' selected':'')+'>Skip this tab</option></select>';
-    var maxCols=sh.aoa.reduce(function(a,r){return Math.max(a,r.length);},0),opts='';
-    html+='<label class="f">Header row number (the row with the dates or column titles)</label><input type="number" min="1" data-opt="headerRow" value="'+(o.headerRow!=null?o.headerRow+1:(m.headerRow!=null?m.headerRow+1:''))+'" placeholder="auto">';
-    function colSel(label,key,cur){var s='<label class="f">'+label+'</label><select data-opt="'+key+'"><option value="">Auto</option>';var hr=(o.headerRow!=null?o.headerRow:m.headerRow)||0;for(var c=0;c<maxCols;c++){var lab=colLetter(c)+(sh.aoa[hr]&&sh.aoa[hr][c]?': '+String(sh.aoa[hr][c]).slice(0,22):'');s+='<option value="'+c+'"'+(cur===c?' selected':'')+'>'+esc(lab)+'</option>';}return s+'</select>';}
-    html+=colSel('Name column','nameCol',o.nameCol);
-    if((o.layout==='list')||m.layout==='list'){html+=colSel('Date column','dateCol',o.dateCol)+colSel('Shift column','shiftCol',o.shiftCol)+colSel('Department column (optional)','deptCol',o.deptCol);}
-    html+='</details></div>';
-  });
-  var codeList=collectCodes(P.sheets),prevCodes=(P.codes)||(S.data&&S.data.codes)||{};
-  html+='<div class="card" id="codesCard"><h2>Shift codes</h2>'+codesEditorHtml(codeList,prevCodes)+'</div>';
-  if(!hasAdmin){html+='<div class="card"><h2>Admin PIN</h2><p class="small muted" style="margin:0 0 6px">'+(P.demo?'For the demo the admin PIN will be 1234.':'Needed to replace the schedule or reset someone’s PIN later. 4 to 8 digits.')+'</p>'+(P.demo?'':'<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" id="adminPin" placeholder="Choose an admin PIN" autocomplete="new-password">')+'</div>';}
-  html+='<div class="row"><button class="btn sec" id="cancelReview">Cancel</button><button class="btn" id="saveReview" style="flex:1">Save and continue</button></div></div>';
-  $app.innerHTML=html;
-  $app.querySelectorAll('[data-sheet]').forEach(function(card){
-    var i=+card.getAttribute('data-sheet');
-    card.querySelectorAll('[data-opt]').forEach(function(el){el.onchange=function(){
-      var o=P.sheets[i].opts=P.sheets[i].opts||{layout:'auto'},k=el.getAttribute('data-opt'),v=el.value;
-      if(k==='layout')o.layout=v;else if(k==='headerRow')o.headerRow=v===''?null:Math.max(0,+v-1);else o[k]=v===''?null:+v;
-      if(k==='layout'&&v==='list'&&o.headerRow==null){var lh=findListHeader(P.sheets[i].aoa);if(lh){o.headerRow=lh.row;o.nameCol=lh.map.name;o.dateCol=lh.map.date;o.shiftCol=lh.map.shift;o.deptCol=lh.map.dept;}}
-      P.codes=readCodesEditor(document.getElementById('codesCard'));var open=card.querySelector('details').open;renderReview();var c2=$app.querySelector('[data-sheet="'+i+'"] details');if(c2&&open)c2.open=true;};});
-  });
-  document.getElementById('cancelReview').onclick=function(){S.pending=null;render();};
-  document.getElementById('saveReview').onclick=commitReview;
-}
-async function commitReview(){
-  var P=S.pending,prev=S.data,salt='x',adminHash=prev&&prev.adminHash;
-  if(!adminHash){
-    var pin=P.demo?'1234':(document.getElementById('adminPin')||{}).value;
-    if(!/^\d{4,8}$/.test(pin||'')){toast('Choose an admin PIN with 4 to 8 digits.');return;}
-    adminHash=await hashPin(pin,'admin');
-  }
-  var parsedAny=false,pinHashes=Object.assign({},(prev&&prev.pinHashes)||{});
-  var sheets=P.sheets.map(function(sh){return {name:sh.name,aoa:sh.aoa.map(function(r){return r.slice();}),opts:Object.assign({},sh.opts)};});
-  for(var i=0;i<sheets.length;i++){
-    var r=parseSheet(sheets[i]);if(r.meta.kind==='dept'&&(r.meta.layout==='grid'||r.meta.layout==='list')&&r.people.length)parsedAny=true;
-    for(var j=0;j<r.pins.length;j++){var pn=r.pins[j];if(/^\d{3,12}$/.test(pn.pin))pinHashes[normKey(pn.name)]=await hashPin(pn.pin,normKey(pn.name));}
-    // never keep PIN cells in the stored copy
-    if(r.pinCols.length){var hr=r.meta.headerRow||0;sheets[i].aoa.forEach(function(row,ri){if(ri>hr)r.pinCols.forEach(function(c){if(row[c]!==undefined&&row[c]!=='')row[c]='•';});});}
-  }
-  if(!parsedAny){toast('No schedule could be read yet. Open Advanced on a tab and pick the layout.');return;}
-  var cc=document.getElementById('codesCard'),codes=cc?readCodesEditor(cc):{};
-  S.data={fileName:P.fileName,loadedAt:Date.now(),demo:P.demo,sheets:sheets,adminHash:adminHash,pinHashes:pinHashes,codes:Object.assign({},(prev&&prev.codes)||{},codes),roles:(prev&&prev.roles)||{},crew:(prev&&prev.crew)||{adds:[],removed:[],renames:{}},layers:(!prev||P.fresh)?{}:((prev&&prev.layers)||{}),edits:(!prev||P.fresh)?{cells:{},starts:{}}:((prev&&prev.edits)||{cells:{},starts:{}}),audit:(prev&&prev.audit)||[]};
-  if(prev&&P.fresh)logChange('Replaced the entire schedule with '+P.fileName,{all:true});
-  if(!saveData())return;
-  try{S.idx=buildIndex(S.data);}catch(e){toast('Something in that file could not be processed.');return;}
-  S.pending=null;
-  var s=sess.get();if(s&&!S.idx.people.has(s.key))sess.del();
-  S.weekStart=null;S.monthStart=null;S.dayIso=null;
-  toast('Schedule saved: '+S.idx.list.length+' people in '+S.idx.depts.length+' departments.');
-  render();
-}
 
-/* ---------- Login ---------- */
-function lockState(){return store.get(KEY_LOCK,{n:0,until:0});}
+
+/* ---------- Connect / login ---------- */
+function renderConnect(){
+  $app.innerHTML='<div class="center"><h1>One Team</h1><p class="muted">Enter the server address for your crew. You only need to do this once on this device.</p><input type="url" id="srv" placeholder="https://oneteam.yourname.workers.dev" autocapitalize="off" autocorrect="off"><div id="serr" class="small" style="color:var(--danger);min-height:20px;margin:6px 0"></div><button class="btn block" id="sgo">Connect</button></div>';
+  document.getElementById('sgo').onclick=async function(){
+    var v=document.getElementById('srv').value.trim().replace(/\/+$/,'');if(!/^https:\/\/.+/i.test(v)){document.getElementById('serr').textContent='The address must start with https://';return;}
+    store.set(KEY_API,v);
+    try{var r=await api('/health',undefined,{noAuth:true});if(!r.ok)throw 0;render();}catch(e){store.del(KEY_API);document.getElementById('serr').textContent='Could not reach that server. Check the address.';}
+  };
+}
 function renderLogin(){
-  $app.innerHTML='<div class="center"><h1>Who are you?</h1><p class="muted" style="margin:0 0 10px">Find your name to see your schedule.</p>'+
-  (S.data.demo?'<div class="banner"><span>Demo data. Pick anyone and create a PIN. Admin PIN is <b>1234</b>.</span></div>':'')+
-  '<input type="search" id="find" placeholder="Search your name" autocomplete="off"><div class="people-list" id="plist"></div>'+
-  '<div style="text-align:center;margin-top:14px"><button class="iconbtn" id="adminLink">Admin</button><div style="margin-top:12px;display:flex;justify-content:center">'+themeSeg()+'</div><div class="small muted" style="margin-top:8px">Version '+esc(APP_VERSION)+'</div></div></div>';
+  $app.innerHTML='<div class="center"><h1>Who are you?</h1><p class="muted" style="margin:0 0 10px">Type your last name to find yourself.</p>'+
+  '<input type="search" id="find" placeholder="Your name" autocomplete="off"><div class="people-list" id="plist"></div>'+
+  '<div style="margin-top:12px;display:flex;justify-content:center">'+themeSeg()+'</div><div class="small muted" style="text-align:center;margin-top:8px">Version '+esc(APP_VERSION)+(DEFAULT_API?'':' · <a href="#" id="chsrv" style="color:inherit">change server</a>')+'</div></div>';
   bindTheme($app);
-  var find=document.getElementById('find'),pl=document.getElementById('plist');
-  function draw(){
-    var q=normKey(find.value),rows=S.idx.list.filter(function(p){return !q||p.key.indexOf(q)>=0;}).slice(0,200);
-    pl.innerHTML=rows.length?rows.map(function(p){return '<button data-k="'+esc(p.key)+'"><span class="avatar">'+esc(initials(p.name))+'</span><b>'+esc(p.name)+'</b><span class="d">'+esc(p.depts.join(', '))+'</span></button>';}).join(''):'<div class="muted" style="padding:14px">No one found with that name.</div>';
-  }
-  draw();find.oninput=draw;
-  pl.onclick=function(e){var b=e.target.closest('button[data-k]');if(b)renderPin(b.getAttribute('data-k'));};
-  document.getElementById('adminLink').onclick=openAdminGate;
+  var find=document.getElementById('find'),pl=document.getElementById('plist'),timer=null,seq=0;
+  var ch=document.getElementById('chsrv');if(ch)ch.onclick=function(e){e.preventDefault();store.del(KEY_API);render();};
+  function draw(ms,msg){pl.innerHTML=ms&&ms.length?ms.map(function(p){return '<button data-k="'+esc(p.key)+'"><span class="avatar">'+esc(initials(p.name))+'</span><b>'+esc(p.name)+'</b><span class="d">'+esc(p.depts.join(', ')||'')+'</span></button>';}).join(''):'<div class="muted" style="padding:14px">'+esc(msg||'')+'</div>';}
+  var found={};
+  find.oninput=function(){clearTimeout(timer);var q=find.value.trim(),my=++seq;if(q.length<2){draw([],'');return;}
+    timer=setTimeout(async function(){try{var r=await api('/auth/lookup?q='+encodeURIComponent(q),undefined,{noAuth:true});if(my!==seq)return;found={};r.matches.forEach(function(m){found[m.key]=m;});draw(r.matches,'No one found with that name. Ask your admin to add you.');}catch(e){if(my===seq)draw([],e.message);}},220);};
+  pl.onclick=function(e){var b=e.target.closest('button[data-k]');if(b)renderPin(found[b.getAttribute('data-k')]);};
 }
-function renderPin(key){
-  var p=S.idx.people.get(key),sheetPin=S.data.pinHashes&&S.data.pinHashes[key],dev=devPins()[key],mode=(sheetPin||dev)?'enter':'create';
+function renderPin(p){
+  var mode=p.claimed?'enter':'join';
   $app.innerHTML='<div class="center"><button class="iconbtn" id="back">← Back</button><div class="card" style="margin-top:8px;text-align:center"><div class="avatar" style="width:56px;height:56px;font-size:20px;margin:0 auto 8px">'+esc(initials(p.name))+'</div><h2 style="font-size:20px;margin:0">'+esc(p.name)+'</h2><div class="muted small">'+esc(p.depts.join(' · '))+'</div>'+
-  '<label class="f" style="text-align:left">'+(mode==='enter'?'Enter your PIN':'Create a PIN (4 to 8 digits)')+'</label><input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" id="pin" autocomplete="'+(mode==='enter'?'current-password':'new-password')+'">'+
-  (mode==='create'?'<label class="f" style="text-align:left">Repeat PIN</label><input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" id="pin2" autocomplete="new-password">':'')+
-  '<div id="perr" class="small" style="color:var(--danger);min-height:20px;margin-top:6px"></div><button class="btn block" id="go">'+(mode==='enter'?'Sign in':'Save PIN and sign in')+'</button>'+
-  (mode==='enter'&&!sheetPin?'<div class="small muted" style="margin-top:10px">Forgot it? Ask an admin to reset your PIN.</div>':'')+'</div></div>';
+  (mode==='join'?'<div class="banner" style="margin-top:10px;text-align:left"><span>First time here? Get the <b>join code</b> for your department from your admin, then choose a PIN.</span></div><label class="f" style="text-align:left">Join code</label><input type="text" inputmode="numeric" id="jc" autocomplete="off" maxlength="12">':'')+
+  '<label class="f" style="text-align:left">'+(mode==='enter'?'Your PIN':'Choose a PIN (4 to 8 digits)')+'</label><input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" id="pin" autocomplete="'+(mode==='enter'?'current-password':'new-password')+'">'+
+  (mode==='join'?'<label class="f" style="text-align:left">Repeat PIN</label><input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" id="pin2" autocomplete="new-password">':'')+
+  '<div id="perr" class="small" style="color:var(--danger);min-height:20px;margin-top:6px"></div><button class="btn block" id="go">'+(mode==='enter'?'Sign in':'Join and sign in')+'</button>'+(mode==='enter'?'<div class="small muted" style="margin-top:10px">Forgot it? Ask an admin to reset your PIN.</div>':'')+'</div></div>';
   document.getElementById('back').onclick=renderLogin;
-  var pin=document.getElementById('pin');pin.focus();
-  var go=document.getElementById('go'),err=document.getElementById('perr');
+  var pin=document.getElementById('pin'),err=document.getElementById('perr'),go=document.getElementById('go');(document.getElementById('jc')||pin).focus();
   async function submit(){
-    var L=lockState();if(L.until>Date.now()){err.textContent='Too many tries. Wait '+Math.ceil((L.until-Date.now())/1000)+' seconds.';return;}
-    var v=pin.value;if(!/^\d{3,8}$/.test(v)){err.textContent='PIN must be 4 to 8 digits.';return;}
-    if(mode==='create'){
-      if(v.length<4){err.textContent='PIN must be 4 to 8 digits.';return;}
-      if(v!==document.getElementById('pin2').value){err.textContent='The two PINs do not match.';return;}
-      var d=devPins();d[key]=await hashPin(v,key);store.set(KEY_DEV,d);
-    }else{
-      var h=await hashPin(v,key),want=sheetPin||dev;
-      if(h!==want){L.n=(L.n||0)+1;if(L.n>=5){L.until=Date.now()+30000;L.n=0;}store.set(KEY_LOCK,L);err.textContent=L.until>Date.now()?'Too many tries. Wait 30 seconds.':'That PIN is not right.';pin.value='';return;}
-    }
-    store.set(KEY_LOCK,{n:0,until:0});sess.set({key:key,t:Date.now()});S.tab='me';S.view='week';S.weekStart=null;render();
+    var v=pin.value;if(!/^\d{4,8}$/.test(v)){err.textContent='PIN must be 4 to 8 digits.';return;}
+    if(mode==='join'&&v!==document.getElementById('pin2').value){err.textContent='The two PINs do not match.';return;}
+    go.disabled=true;
+    try{
+      var r=mode==='enter'?await api('/auth/login',{key:p.key,pin:v},{noAuth:true}):await api('/auth/claim',{key:p.key,pin:v,code:document.getElementById('jc').value},{noAuth:true});
+      store.set(KEY_TOK,r.token);S.tmpPin=v;S.tab='me';S.view='week';S.weekStart=null;S.offline=false;
+      await refresh(true);render();startPolling();
+    }catch(e){err.textContent=e.message||'Could not sign in.';pin.value='';go.disabled=false;}
   }
-  go.onclick=submit;[pin,document.getElementById('pin2')].forEach(function(el){if(el)el.onkeydown=function(e){if(e.key==='Enter')submit();};});
+  go.onclick=submit;[pin,document.getElementById('pin2'),document.getElementById('jc')].forEach(function(el){if(el)el.onkeydown=function(e){if(e.key==='Enter')submit();};});
 }
+function renderForcePin(){
+  $app.innerHTML='<div class="center"><div class="card" style="text-align:center"><h2 style="margin:0 0 6px">Choose your own PIN</h2><p class="muted small" style="margin:0 0 6px">An admin set a temporary PIN for you. Pick a new one that only you know.</p><label class="f" style="text-align:left">New PIN (4 to 8 digits)</label><input type="password" inputmode="numeric" maxlength="8" id="n1" autocomplete="new-password"><label class="f" style="text-align:left">Repeat PIN</label><input type="password" inputmode="numeric" maxlength="8" id="n2" autocomplete="new-password"><div id="ferr" class="small" style="color:var(--danger);min-height:20px;margin-top:6px"></div><button class="btn block" id="fgo">Save PIN</button></div></div>';
+  document.getElementById('fgo').onclick=async function(){
+    var a=document.getElementById('n1').value,b=document.getElementById('n2').value,er=document.getElementById('ferr');
+    if(!/^\d{4,8}$/.test(a)){er.textContent='PIN must be 4 to 8 digits.';return;}if(a!==b){er.textContent='The two PINs do not match.';return;}
+    try{var r=await api('/auth/pin',{oldPin:S.tmpPin||'',newPin:a});S.me=r.me;S.tmpPin=null;render();}
+    catch(e){if(e.code==='wrong_pin'){er.textContent='Please sign out and sign in again with the temporary PIN.';}else er.textContent=e.message;}
+  };
+}
+function openChangePin(){
+  sheetModal('Change my PIN','<label class="f">Current PIN</label><input type="password" inputmode="numeric" maxlength="8" id="o1" autocomplete="current-password"><label class="f">New PIN (4 to 8 digits)</label><input type="password" inputmode="numeric" maxlength="8" id="o2" autocomplete="new-password"><label class="f">Repeat new PIN</label><input type="password" inputmode="numeric" maxlength="8" id="o3" autocomplete="new-password"><button class="btn block" id="ogo" style="margin-top:12px">Save</button>',function(root,close){
+    root.querySelector('#ogo').onclick=async function(){var o=root.querySelector('#o1').value,a=root.querySelector('#o2').value,b=root.querySelector('#o3').value;
+      if(!/^\d{4,8}$/.test(a)){toast('New PIN must be 4 to 8 digits.');return;}if(a!==b){toast('The new PINs do not match.');return;}
+      try{await api('/auth/pin',{oldPin:o,newPin:a});toast('PIN changed.');close();}catch(e){toast(e.message);}};
+  });
+}
+async function signOut(){try{await api('/auth/logout',{});}catch(e){}store.del(KEY_TOK);S.me=null;S.data=null;S.idx=null;S.user=null;S.rev=0;S.edit=false;S.tab='me';render();}
 
 /* ---------- Admin ---------- */
-function openAdminGate(){
-  sheetModal('Admin','<p class="muted small" style="margin:0 0 6px">Enter the admin PIN.</p><input type="password" inputmode="numeric" maxlength="8" id="apin" autocomplete="off"><div id="aerr" class="small" style="color:var(--danger);min-height:20px;margin:6px 0"></div><button class="btn block" id="ago">Continue</button>',function(root,close){
-    var inp=root.querySelector('#apin');inp.focus();
-    async function go(){var L=lockState();if(L.until>Date.now()){root.querySelector('#aerr').textContent='Too many tries. Wait a moment.';return;}
-      var h=await hashPin(inp.value,'admin');if(h!==S.data.adminHash){L.n=(L.n||0)+1;if(L.n>=5){L.until=Date.now()+30000;L.n=0;}store.set(KEY_LOCK,L);root.querySelector('#aerr').textContent='That PIN is not right.';inp.value='';return;}
-      store.set(KEY_LOCK,{n:0,until:0});S.master=true;close();openAdminPanel();}
-    root.querySelector('#ago').onclick=go;inp.onkeydown=function(e){if(e.key==='Enter')go();};
-  });
-}
-function allCodeChoices(){var o={},l=[];Object.keys(DEFAULT_CODES).concat(Object.keys((S.data&&S.data.codes)||{})).concat(collectCodes(S.data.sheets).map(function(c){return c.code;})).forEach(function(k){if(!o[k]){o[k]=1;l.push(k);}});return l.slice(0,16);}
+function allCodeChoices(){var o={},l=[];Object.keys(DEFAULT_CODES).concat(Object.keys((S.data&&S.data.codes)||{})).concat(collectCodes(S.data).map(function(c){return c.code;})).forEach(function(k){if(!o[k]){o[k]=1;l.push(k);}});return l.slice(0,16);}
 function editCell(ck,iso,done){
   var i=ck.indexOf('|'),key=ck.slice(0,i),dp=ck.slice(i+1);if(!canDept(dp)){toast('You can only edit your own departments.');return;}
-  ensureData();var p=S.idx.people.get(key),cur=cellText(key,dp,iso),has=!!(S.data.edits.cells[ck]&&Object.prototype.hasOwnProperty.call(S.data.edits.cells[ck],iso));
-  sheetModal((p?p.name:key)+' · '+fmtDay(iso),'<div class="muted small" style="margin:-4px 0 8px">'+esc(dp)+'</div><input type="text" id="cv" maxlength="30" value="'+esc(cur)+'" placeholder="Shift code, e.g. X, V, NS" autocapitalize="characters"><div class="row" style="flex-wrap:wrap;margin:10px 0">'+allCodeChoices().map(function(k){return '<button class="chip '+shiftClass(k)+'" data-q="'+esc(k)+'" style="border:0;cursor:pointer">'+esc(k)+'</button>';}).join('')+'</div><div class="row"><button class="btn" id="csave" style="flex:1">Save</button><button class="btn sec" id="cblank" style="flex:1">Blank</button></div>'+(has?'<button class="btn sec block" id="crev" style="margin-top:8px">Undo edit (back to imported)</button>':''),function(root,close){
+  var p=S.idx.people.get(key),cur=cellText(key,dp,iso),has=!!(S.data.edits.cells[ck]&&Object.prototype.hasOwnProperty.call(S.data.edits.cells[ck],iso));
+  sheetModal((p?p.name:key)+' · '+fmtDay(iso),'<div class="muted small" style="margin:-4px 0 8px">'+esc(dp)+'</div><input type="text" id="cv" maxlength="30" value="'+esc(cur)+'" placeholder="Shift code, e.g. A, B, C, V, NS" autocapitalize="characters"><div class="row" style="flex-wrap:wrap;margin:10px 0">'+allCodeChoices().map(function(k){return '<button class="chip '+shiftClass(k)+'" data-q="'+esc(k)+'" style="border:0;cursor:pointer">'+esc(k)+'</button>';}).join('')+'</div><div class="row"><button class="btn" id="csave" style="flex:1">Save</button><button class="btn sec" id="cblank" style="flex:1">Blank</button></div>'+(has?'<button class="btn sec block" id="crev" style="margin-top:8px">Undo edit (back to imported)</button>':''),function(root,close){
     var inp=root.querySelector('#cv');
     root.querySelectorAll('[data-q]').forEach(function(b){b.onclick=function(){inp.value=b.getAttribute('data-q');};});
-    function save(v){var o=S.data.edits.cells[ck]||(S.data.edits.cells[ck]={});o[iso]=v;if(commit('Edited '+(p?p.name:key)+' ('+dp+') '+iso+' → '+(v||'blank'),{dept:dp,key:key})){close();if(done)done();}}
+    async function save(v){if(await doAdmin('/admin/cell',{dept:dp,key:key,iso:iso,text:v})){close();if(done)done();}}
     root.querySelector('#csave').onclick=function(){save(inp.value.trim());};
     root.querySelector('#cblank').onclick=function(){save('');};
-    var rv=root.querySelector('#crev');if(rv)rv.onclick=function(){var o=S.data.edits.cells[ck];delete o[iso];if(!Object.keys(o).length)delete S.data.edits.cells[ck];if(commit('Reverted edit '+(p?p.name:key)+' ('+dp+') '+iso,{dept:dp,key:key})){close();if(done)done();}};
+    var rv=root.querySelector('#crev');if(rv)rv.onclick=function(){save(null);};
   });
 }
 function editStart(dp,iso,done){
   if(!canDept(dp)){toast('You can only edit your own departments.');return;}
-  ensureData();var cur=crewStart(dp,iso),has=!!(S.data.edits.starts[dp]&&Object.prototype.hasOwnProperty.call(S.data.edits.starts[dp],iso));
+  var cur=crewStart(dp,iso),has=!!(S.data.edits.starts[dp]&&Object.prototype.hasOwnProperty.call(S.data.edits.starts[dp],iso));
   sheetModal('Crew start · '+fmtDay(iso),'<div class="muted small" style="margin:-4px 0 8px">'+esc(dp)+'</div><input type="text" id="sv" maxlength="12" value="'+esc(cur)+'" placeholder="e.g. 0800"><div class="row" style="margin-top:10px"><button class="btn" id="ssave" style="flex:1">Save</button><button class="btn sec" id="swk" style="flex:1">Save for this week</button></div><button class="btn sec block" id="sblank" style="margin-top:8px">No crew start</button>'+(has?'<button class="btn sec block" id="srev" style="margin-top:8px">Undo edit (back to imported)</button>':''),function(root,close){
     var inp=root.querySelector('#sv');
-    function put(days,v){var o=S.data.edits.starts[dp]||(S.data.edits.starts[dp]={});days.forEach(function(d){o[d]=v;});if(commit('Crew start '+dp+' '+days[0]+(days.length>1?' (week)':'')+' → '+(v||'none'),{dept:dp})){close();if(done)done();}}
+    async function put(days,v){if(await doAdmin('/admin/start',{dept:dp,days:days,text:v})){close();if(done)done();}}
     root.querySelector('#ssave').onclick=function(){put([iso],inp.value.trim()?fmtStart(inp.value):'');};
-    root.querySelector('#swk').onclick=function(){var m=mondayOf(iso),v=inp.value.trim()?fmtStart(inp.value):'';put(weekDays(m),v);};
+    root.querySelector('#swk').onclick=function(){put(weekDays(mondayOf(iso)),inp.value.trim()?fmtStart(inp.value):'');};
     root.querySelector('#sblank').onclick=function(){put([iso],'');};
-    var rv=root.querySelector('#srev');if(rv)rv.onclick=function(){var o=S.data.edits.starts[dp];delete o[iso];if(!Object.keys(o).length)delete S.data.edits.starts[dp];if(commit('Reverted crew start '+dp+' '+iso,{dept:dp})){close();if(done)done();}};
+    var rv=root.querySelector('#srev');if(rv)rv.onclick=function(){put([iso],null);};
   });
 }
 /* Crew members */
+function userRec(key){return (S.data.users||[]).filter(function(u){return u.key===key;})[0]||{};}
 function openCrewEdit(key,dp,done){
   if(!canDept(dp)){toast('You can only manage your own departments.');return;}
-  ensureData();var p=S.idx.people.get(key);if(!p)return;var hasPin=!!S.data.pinHashes[key];
-  sheetModal(p.name,'<div class="muted small" style="margin:-4px 0 8px">'+esc(p.depts.join(' · '))+'</div><label class="f">Name</label><input type="text" id="cn" value="'+esc(p.name)+'" maxlength="40"><button class="btn sec block" id="cnsave" style="margin-top:8px">Save name</button>'+
-    '<label class="f" style="margin-top:14px">PIN '+(hasPin?'(one is set)':'(none set yet; they will choose one at sign-in)')+'</label><input type="password" inputmode="numeric" maxlength="8" id="cp" placeholder="New PIN, 4 to 8 digits" autocomplete="new-password"><div class="row" style="margin-top:8px"><button class="btn sec" id="cpset" style="flex:1">Set PIN</button><button class="btn sec" id="cpclr" style="flex:1">Clear PIN</button></div>'+
+  var p=S.idx.people.get(key);if(!p)return;var rec=userRec(key);
+  sheetModal(p.name,'<div class="muted small" style="margin:-4px 0 8px">'+esc(p.depts.join(' · '))+(rec.role&&rec.role!=='member'?' · '+esc(rec.role==='deptadmin'?'dept admin':rec.role):'')+'</div><label class="f">Name</label><input type="text" id="cn" value="'+esc(p.name)+'" maxlength="40"><button class="btn sec block" id="cnsave" style="margin-top:8px">Save name</button>'+
+    '<label class="f" style="margin-top:14px">PIN · '+(rec.hasPin?'joined':'has not joined yet (they use the join code)')+'</label><input type="password" inputmode="numeric" maxlength="8" id="cp" placeholder="Temporary PIN, 4 to 8 digits" autocomplete="new-password"><div class="row" style="margin-top:8px"><button class="btn sec" id="cpset" style="flex:1">Set temporary PIN</button><button class="btn sec" id="cpclr" style="flex:1">Reset (rejoin)</button></div><div class="small muted" style="margin-top:6px">A temporary PIN must be changed by the person at their next sign-in. Reset signs them out everywhere and lets them rejoin with the join code.</div>'+
     '<button class="btn danger block" id="cdel" style="margin-top:18px">Remove from '+esc(dp)+'</button>',function(root,close){
-    root.querySelector('#cnsave').onclick=function(){var v=root.querySelector('#cn').value.trim();if(!v){toast('Enter a name.');return;}S.data.crew.renames[key]=v;if(commit('Renamed '+p.name+' to '+v,{dept:dp,key:key})){close();if(done)done();}};
-    root.querySelector('#cpset').onclick=async function(){var v=root.querySelector('#cp').value;if(!/^\d{4,8}$/.test(v)){toast('Use 4 to 8 digits.');return;}S.data.pinHashes[key]=await hashPin(v,key);if(commit('Set PIN for '+p.name)){toast('PIN set.');close();if(done)done();}};
-    root.querySelector('#cpclr').onclick=function(){delete S.data.pinHashes[key];var d=devPins();delete d[key];store.set(KEY_DEV,d);if(commit('Cleared PIN for '+p.name)){toast('PIN cleared. They can choose a new one at sign-in.');close();if(done)done();}};
-    root.querySelector('#cdel').onclick=function(){if(!confirm('Remove '+p.name+' from '+dp+'? Their past shifts stay in the file but they will no longer be listed.'))return;
-      S.data.crew.adds=S.data.crew.adds.filter(function(a){return !(normKey(a.name)===key&&a.dept===dp);});
-      var tag=key+'|'+dp;if(S.data.crew.removed.indexOf(tag)<0)S.data.crew.removed.push(tag);
-      if(commit('Removed '+p.name+' from '+dp,{dept:dp,key:key})){close();if(done)done();}};
+    function fin(ok){if(ok){close();if(done)done();}}
+    root.querySelector('#cnsave').onclick=async function(){var v=root.querySelector('#cn').value.trim();if(!v){toast('Enter a name.');return;}fin(await doAdmin('/admin/user',{op:'rename',key:key,name:v},'Saved.'));};
+    root.querySelector('#cpset').onclick=async function(){var v=root.querySelector('#cp').value;if(!/^\d{4,8}$/.test(v)){toast('Use 4 to 8 digits.');return;}fin(await doAdmin('/admin/user',{op:'setpin',key:key,pin:v},'Temporary PIN set.'));};
+    root.querySelector('#cpclr').onclick=async function(){fin(await doAdmin('/admin/user',{op:'clearpin',key:key},'PIN reset. They can rejoin with the join code.'));};
+    root.querySelector('#cdel').onclick=async function(){if(!confirm('Remove '+p.name+' from '+dp+'? Their past shifts stay in the file but they will no longer be listed.'))return;fin(await doAdmin('/admin/user',{op:'remove',key:key,dept:dp},p.name+' removed.'));};
   });
 }
 function openAddCrew(done){
-  var ds=adminDepts();if(!ds.length)return;ensureData();
-  sheetModal('Add crew member','<label class="f">Name (as it should appear)</label><input type="text" id="an" maxlength="40"><label class="f">Department</label><select id="ad">'+ds.map(function(d){return '<option>'+esc(d)+'</option>';}).join('')+'</select><label class="f">PIN (optional)</label><input type="password" inputmode="numeric" maxlength="8" id="ap" placeholder="4 to 8 digits" autocomplete="new-password"><button class="btn block" id="asave" style="margin-top:14px">Add</button>',function(root,close){
+  var ds=adminDepts();if(!ds.length)return;
+  sheetModal('Add crew member','<label class="f">Name (as it should appear)</label><input type="text" id="an" maxlength="40"><label class="f">Department</label><select id="ad">'+ds.map(function(d){return '<option>'+esc(d)+'</option>';}).join('')+'</select><label class="f">Temporary PIN (optional)</label><input type="password" inputmode="numeric" maxlength="8" id="ap" placeholder="Or let them use the join code" autocomplete="new-password"><button class="btn block" id="asave" style="margin-top:14px">Add</button>',function(root,close){
     root.querySelector('#asave').onclick=async function(){
-      var name=root.querySelector('#an').value.trim(),dept=root.querySelector('#ad').value,pin=root.querySelector('#ap').value,key=normKey(name);
-      if(!name||!key){toast('Enter a name.');return;}if(!canDept(dept))return;
-      if(pin&&!/^\d{4,8}$/.test(pin)){toast('PIN must be 4 to 8 digits.');return;}
-      var ex=S.idx.people.get(key);if(ex&&ex.depts.indexOf(dept)>=0){toast(name+' is already in '+dept+'.');return;}
-      S.data.crew.removed=S.data.crew.removed.filter(function(r){return r!==key+'|'+dept;});
-      S.data.crew.adds.push({name:name,dept:dept});
-      if(pin)S.data.pinHashes[key]=await hashPin(pin,key);
-      if(commit('Added '+name+' to '+dept,{dept:dept})){toast(name+' added.');close();if(done)done();}
+      var name=root.querySelector('#an').value.trim(),pin=root.querySelector('#ap').value;
+      if(!name){toast('Enter a name.');return;}if(pin&&!/^\d{4,8}$/.test(pin)){toast('PIN must be 4 to 8 digits.');return;}
+      var b={op:'add',name:name,dept:root.querySelector('#ad').value};if(pin)b.pin=pin;
+      if(await doAdmin('/admin/user',b,name+' added.')){close();if(done)done();}
     };
   });
 }
 function openCrewList(){
   var ds=adminDepts();
-  var m=sheetModal('Crew members','<div class="row" style="margin-bottom:8px"><input type="search" id="cq" placeholder="Search" style="flex:1"><button class="btn" id="cadd">Add</button></div><div id="clist"></div>',function(root,close){
+  sheetModal('Crew members','<div class="row" style="margin-bottom:8px"><input type="search" id="cq" placeholder="Search" style="flex:1"><button class="btn" id="cadd">Add</button></div><div id="clist"></div>',function(root,close){
     function draw(){
       var q=normKey(root.querySelector('#cq').value),h='';
       ds.forEach(function(d){var ppl=S.idx.list.filter(function(p){return p.depts.indexOf(d)>=0&&(!q||p.key.indexOf(q)>=0);});if(!ppl.length)return;
-        h+='<div class="small muted" style="margin:10px 0 4px;font-weight:700">'+esc(d)+' · '+ppl.length+'</div>'+ppl.map(function(p){var r=S.data.roles&&S.data.roles[p.key];return '<button class="btn sec block" style="text-align:left;margin-top:4px;display:flex;justify-content:space-between" data-k="'+esc(p.key)+'|'+esc(d)+'"><span>'+esc(p.name)+'</span><span class="small muted">'+(r?'admin · ':'')+(S.data.pinHashes&&S.data.pinHashes[p.key]?'PIN set':'no PIN')+'</span></button>';}).join('');});
+        h+='<div class="small muted" style="margin:10px 0 4px;font-weight:700">'+esc(d)+' · '+ppl.length+'</div>'+ppl.map(function(p){var r=userRec(p.key);return '<button class="btn sec block" style="text-align:left;margin-top:4px;display:flex;justify-content:space-between" data-k="'+esc(p.key)+'|'+esc(d)+'"><span>'+esc(p.name)+'</span><span class="small muted">'+(r.role&&r.role!=='member'?(r.role==='deptadmin'?'dept admin':r.role)+' · ':'')+(r.hasPin?'joined':'not joined')+'</span></button>';}).join('');});
       root.querySelector('#clist').innerHTML=h||'<div class="muted" style="padding:14px">No one found.</div>';
     }
     draw();root.querySelector('#cq').oninput=draw;
@@ -745,29 +720,33 @@ function openCrewList(){
     root.querySelector('#clist').onclick=function(e){var b=e.target.closest('[data-k]');if(!b)return;var v=b.getAttribute('data-k'),i=v.indexOf('|');openCrewEdit(v.slice(0,i),v.slice(i+1),draw);};
   },function(){if(S.user&&S.tab==='team')viewTeam(document.getElementById('view'));});
 }
-/* Administrators (all-department admins only) */
+/* Administrators */
 function openRoles(){
-  ensureData();
-  sheetModal('Administrators','<div class="small muted" style="margin-bottom:8px">Admins can import schedules, edit days and crew start times, and manage crew and PINs. A department admin can only change the departments they are assigned.</div><div id="rlist"></div><div class="card" style="margin-top:10px"><h2>Add an administrator</h2><select id="rp">'+S.idx.list.map(function(p){return '<option value="'+esc(p.key)+'">'+esc(p.name)+' ('+esc(p.depts.join(', '))+')</option>';}).join('')+'</select><div id="rd" style="margin:8px 0"><label class="row" style="gap:8px;margin:4px 0"><input type="checkbox" value="*" id="rall" style="width:auto;min-height:0"> <b>All departments</b></label>'+S.idx.depts.map(function(d){return '<label class="row" style="gap:8px;margin:4px 0"><input type="checkbox" data-d="'+esc(d)+'" style="width:auto;min-height:0"> '+esc(d)+'</label>';}).join('')+'</div><button class="btn block" id="radd">Save administrator</button></div>',function(root){
+  var owner=S.me.role==='owner',ds=adminDepts();
+  sheetModal('Administrators','<div class="small muted" style="margin-bottom:8px">Administrators can import schedules, edit days and crew start times, and manage crew and PINs. A department admin can only change the departments they are assigned. '+(owner?'':'Only the owner can add or remove administrators for all departments.')+'</div><div id="rlist"></div><div class="card" style="margin-top:10px"><h2>Give someone admin access</h2><select id="rp">'+S.idx.list.map(function(p){return '<option value="'+esc(p.key)+'">'+esc(p.name)+' ('+esc(p.depts.join(', '))+')</option>';}).join('')+'</select><select id="rr" style="margin-top:8px"><option value="deptadmin">Department admin</option>'+(owner?'<option value="admin">Administrator (all departments)</option>':'')+'</select><div id="rd" style="margin:8px 0">'+ds.map(function(d){return '<label class="row" style="gap:8px;margin:4px 0"><input type="checkbox" data-d="'+esc(d)+'" style="width:auto;min-height:0"> '+esc(d)+'</label>';}).join('')+'</div><button class="btn block" id="radd">Save</button></div>',function(root){
     function draw(){
-      var ks=Object.keys(S.data.roles);root.querySelector('#rlist').innerHTML=ks.length?ks.map(function(k){var r=S.data.roles[k],p=S.idx.people.get(k);return '<div class="card row" style="justify-content:space-between"><div><b>'+esc(p?p.name:k)+'</b><div class="small muted">'+(r.all?'All departments':esc((r.depts||[]).join(', ')))+'</div></div><button class="btn danger" data-rm="'+esc(k)+'" style="min-height:36px;padding:6px 12px">Remove</button></div>';}).join(''):'<div class="muted small">No administrators yet.</div>';
+      var us=(S.data.users||[]).filter(function(u){return u.role&&u.role!=='member';});
+      root.querySelector('#rlist').innerHTML=us.map(function(u){var removable=u.role!=='owner'&&(owner||u.role==='deptadmin');return '<div class="card row" style="justify-content:space-between"><div><b>'+esc(u.name)+'</b><div class="small muted">'+(u.role==='owner'?'Owner':u.role==='admin'?'Administrator · all departments':'Department admin · '+esc((u.adminDepts||[]).join(', ')))+'</div></div>'+(removable?'<button class="btn danger" data-rm="'+esc(u.key)+'" style="min-height:36px;padding:6px 12px">Remove</button>':'')+'</div>';}).join('')||'<div class="muted small">No administrators yet.</div>';
     }
     draw();
-    root.querySelector('#rlist').onclick=function(e){var b=e.target.closest('[data-rm]');if(!b)return;var k=b.getAttribute('data-rm');if(!confirm('Remove admin access?'))return;delete S.data.roles[k];if(commit('Removed admin '+k))draw();};
-    root.querySelector('#radd').onclick=function(){
-      var k=root.querySelector('#rp').value,all=root.querySelector('#rall').checked,ds=[].slice.call(root.querySelectorAll('[data-d]:checked')).map(function(x){return x.getAttribute('data-d');});
-      if(!all&&!ds.length){toast('Pick All departments or at least one department.');return;}
-      S.data.roles[k]=all?{all:true}:{depts:ds};var p=S.idx.people.get(k);
-      if(commit('Made '+(p?p.name:k)+' admin ('+(all?'all':ds.join(', '))+')')){toast('Saved.');draw();}
+    root.querySelector('#rlist').onclick=async function(e){var b=e.target.closest('[data-rm]');if(!b)return;if(!confirm('Remove admin access?'))return;if(await doAdmin('/admin/user',{op:'role',key:b.getAttribute('data-rm'),role:'member'},'Removed.'))draw();};
+    root.querySelector('#rr').onchange=function(){root.querySelector('#rd').style.display=this.value==='admin'?'none':'';};
+    root.querySelector('#radd').onclick=async function(){
+      var k=root.querySelector('#rp').value,role=root.querySelector('#rr').value,dsel=[].slice.call(root.querySelectorAll('[data-d]:checked')).map(function(x){return x.getAttribute('data-d');});
+      if(role==='deptadmin'&&!dsel.length){toast('Pick at least one department.');return;}
+      if(await doAdmin('/admin/user',{op:'role',key:k,role:role,depts:dsel},'Saved.'))draw();
     };
   });
 }
 /* Replace one or more departments from a file */
 function openDeptReplace(){
-  var ds=adminDepts();if(!ds.length){toast('You are not an admin for any department.');return;}
+  var rl=myRole();if(!rl){return;}var ds=rl.all?null:adminDepts();if(ds&&!ds.length){toast('You are not an admin for any department.');return;}
   var f=document.createElement('input');f.type='file';f.accept='.xlsx,.xlsm,.xls,.csv';
   f.onchange=function(){var file=f.files[0];if(!file)return;var rd=new FileReader();rd.onload=function(){var sheets;try{sheets=readWorkbook(new Uint8Array(rd.result));}catch(e){toast('That file could not be read.');return;}deptReplaceReview(sheets,file.name,ds);};rd.readAsArrayBuffer(file);};
   f.click();
+}
+function fileCheckHtml(sheets){
+  return '<details style="margin:8px 0"><summary>How the file was read</summary>'+sheets.map(function(sh){var sm=summarize(sh),m=sm.r.meta;var cs=m.blocks&&m.blocks.length?'<div class="small"><span class="muted">Crew start times:</span> '+m.blocks.map(function(b){return esc(b.dept)+(b.starts?' ✓ '+b.starts+' days':' <b style="color:#b45309">not found</b>');}).join(' · ')+'</div>':'';return '<div class="card" style="margin:6px 0"><b>'+esc(sh.name)+'</b><div class="small muted">'+esc(sm.txt)+'</div>'+cs+'</div>';}).join('')+'</details>';
 }
 function deptReplaceReview(sheets,fileName,allowed){
   var found={},order=[];
@@ -779,57 +758,49 @@ function deptReplaceReview(sheets,fileName,allowed){
     r.entries.forEach(function(e){var g=G(e.dept),k=normKey(e.person);if(!g.seen[k]){g.seen[k]=1;g.people.push(e.person);}g.entries.push({person:e.person,k:e.k,text:e.text});rng(g,e.k);});
     (r.starts||[]).forEach(function(st){var g=G(st.dept);g.starts.push({k:st.k,text:st.text});rng(g,st.k);});
   });
-  var mine=order.filter(function(d){return allowed.indexOf(d)>=0;}),others=order.filter(function(d){return allowed.indexOf(d)<0;});
+  var mine=order.filter(function(d){return !allowed||allowed.indexOf(d)>=0;}),others=order.filter(function(d){return allowed&&allowed.indexOf(d)<0;});
   var body='<div class="small muted" style="margin-bottom:8px">File: '+esc(fileName)+'</div>';
-  if(!mine.length)body+='<div class="banner"><span>No data for '+(allowed.length>1?'any of your departments':'your department')+' (<b>'+esc(allowed.join(', '))+'</b>) was found in this file. Departments found: '+esc(order.join(', ')||'none')+'.</span></div>';
-  else{body+='<div class="small muted" style="margin-bottom:6px">Only the departments ticked below are replaced.'+(others.length?' Other departments in the file ('+esc(others.join(', '))+') are ignored.':'')+'</div>'+mine.map(function(d){var g=found[d];return '<label class="card row" style="gap:10px;align-items:flex-start"><input type="checkbox" data-r="'+esc(d)+'" checked style="width:auto;min-height:0;margin-top:3px"><div><b>'+esc(d)+'</b><div class="small muted">'+g.people.length+' people · '+(g.min?fmtShort(g.min)+' – '+fmtShort(g.max):(g.weekly?'weekly pattern':'no dates'))+' · crew start on '+g.starts.length+' days</div></div></label>';}).join('')+'<div class="small muted" style="margin:6px 0">Days in this date range are replaced for each ticked department, including any manual edits in that range. Days outside the range are kept. The crew list is replaced by the people in the file. PINs are not changed.</div><button class="btn block" id="rgo">Replace</button>';}
+  if(!mine.length)body+='<div class="banner"><span>No '+(allowed?'data for '+(allowed.length>1?'any of your departments':'your department')+' (<b>'+esc(allowed.join(', '))+'</b>)':'schedule data')+' was found in this file. Departments found: '+esc(order.join(', ')||'none')+'.</span></div>';
+  else body+='<div class="small muted" style="margin-bottom:6px">Only the departments ticked below are replaced.'+(others.length?' Other departments in the file ('+esc(others.join(', '))+') are ignored.':'')+'</div>'+mine.map(function(d){var g=found[d];return '<label class="card row" style="gap:10px;align-items:flex-start"><input type="checkbox" data-r="'+esc(d)+'" checked style="width:auto;min-height:0;margin-top:3px"><div><b>'+esc(d)+'</b><div class="small muted">'+g.people.length+' people · '+(g.min?fmtShort(g.min)+' – '+fmtShort(g.max):(g.weekly?'weekly pattern':'no dates'))+' · crew start on '+g.starts.length+' days</div></div></label>';}).join('')+'<div class="small muted" style="margin:6px 0">Days in this date range are replaced for each ticked department, including manual edits in that range. Days outside the range are kept. The crew list becomes the people in the file. PINs are not changed.</div>';
+  body+=fileCheckHtml(sheets)+(mine.length?'<button class="btn block" id="rgo">Replace</button>':'');
   sheetModal('Replace department schedule',body,function(root,close){
     var go=root.querySelector('#rgo');if(!go)return;
-    go.onclick=function(){
-      ensureData();var picked=[].slice.call(root.querySelectorAll('[data-r]:checked')).map(function(x){return x.getAttribute('data-r');}).filter(function(d){return canDept(d);});
+    go.onclick=async function(){
+      var picked=[].slice.call(root.querySelectorAll('[data-r]:checked')).map(function(x){return x.getAttribute('data-r');}).filter(function(d){return canDept(d);});
       if(!picked.length){toast('Tick at least one department.');return;}
-      picked.forEach(function(d){
-        var g=found[d],L=S.data.layers[d]||{entries:[],starts:[],ranges:[],people:[],weekly:false};
-        function inNew(k){if(k.charAt(0)==='d'&&k.length===2)return g.weekly;return !!g.min&&k>=g.min&&k<=g.max;}
-        L.entries=L.entries.filter(function(e){return !inNew(e.k);}).concat(g.entries);
-        L.starts=L.starts.filter(function(e){return !inNew(e.k);}).concat(g.starts);
-        if(g.min)L.ranges.push([g.min,g.max]);if(g.weekly)L.weekly=true;
-        L.people=g.people.slice();L.fileName=fileName;L.loadedAt=Date.now();L.by=S.user?S.user.name:'Master admin';
-        S.data.layers[d]=L;
-        // drop manual edits that the new file now supersedes
-        Object.keys(S.data.edits.cells).forEach(function(ck){if(ck.slice(ck.indexOf('|')+1)!==d)return;var o=S.data.edits.cells[ck];Object.keys(o).forEach(function(k){if(inNew(k))delete o[k];});if(!Object.keys(o).length)delete S.data.edits.cells[ck];});
-        var so=S.data.edits.starts[d];if(so){Object.keys(so).forEach(function(k){if(inNew(k))delete so[k];});if(!Object.keys(so).length)delete S.data.edits.starts[d];}
-        // a re-import brings people back, so clear earlier removals for this department
-        S.data.crew.removed=S.data.crew.removed.filter(function(r){return r.slice(r.indexOf('|')+1)!==d;});
-      });
-      if(commit('Replaced '+picked.join(', ')+' from '+fileName,{depts:picked})){close();toast('Updated: '+picked.join(', ')+'.');render();}
+      var depts={};picked.forEach(function(d){var g=found[d];depts[d]={people:g.people,entries:g.entries,starts:g.starts,fileName:fileName};});
+      go.disabled=true;
+      if(await doAdmin('/admin/import',{depts:depts},'Updated: '+picked.join(', ')+'.')){close();render();}else go.disabled=false;
     };
   });
 }
+function openJoinCodes(){
+  var jc=S.data.joinCodes||{},ds=Object.keys(jc);
+  sheetModal('Join codes','<div class="small muted" style="margin-bottom:8px">A crew member uses their department’s join code the first time they open the app, then chooses their own PIN. Renew a code any time; people who already joined are not affected.</div><div id="jlist"></div>',function(root){
+    function draw(){jc=S.data.joinCodes||{};root.querySelector('#jlist').innerHTML=Object.keys(jc).map(function(d){return '<div class="card row" style="justify-content:space-between"><div><div class="small muted">'+esc(d)+'</div><div class="jc">'+esc(jc[d])+'</div></div><button class="btn sec" data-new="'+esc(d)+'">New code</button></div>';}).join('')||'<div class="muted small">No departments yet. Load a schedule first.</div>';}
+    draw();
+    root.querySelector('#jlist').onclick=async function(e){var b=e.target.closest('[data-new]');if(!b)return;if(!confirm('Make a new join code for '+b.getAttribute('data-new')+'? The old one stops working.'))return;if(await doAdmin('/admin/joincode',{dept:b.getAttribute('data-new')},'New code ready.'))draw();};
+  });
+}
 function openAdminPanel(){
-  var role=myRole();if(!role)return;var G=role.all;ensureData();
-  var mine=adminDepts(),log=(S.data.audit||[]).slice(0,10);
-  var h='<div class="card"><div class="small" style="color:var(--brand);font-weight:700;margin-bottom:6px">'+(G?'Administrator · all departments':'Department admin · '+esc(mine.join(', ')))+'</div><h2>Schedule</h2><div class="small muted" style="margin-bottom:8px">'+esc(S.data.fileName)+' · loaded '+new Date(S.data.loadedAt).toLocaleString()+' · '+S.idx.list.length+' people'+(Object.keys(S.data.layers).length?'<br>Updated separately: '+esc(Object.keys(S.data.layers).map(function(d){return d+' ('+new Date(S.data.layers[d].loadedAt).toLocaleDateString()+')';}).join(', ')):'')+'</div><input type="file" id="afile" accept=".xlsx,.xlsm,.xls,.csv" class="hidden">'+
-    '<button class="btn block" id="adept">Replace '+(G?'a department’s':'my department’s')+' schedule</button><div class="small muted" style="margin:4px 0 8px">Pick the full crew schedule file. Only '+(G?'the departments you tick':'<b>'+esc(mine.join(', '))+'</b>')+' change; every other department is left alone.</div>'+
-    (G?'<div class="row"><button class="btn sec" id="areplace" style="flex:1">Replace entire schedule</button><button class="btn sec" id="areview" style="flex:1">Review import</button></div>':'')+'</div>'+
-    '<div class="card"><h2>Crew</h2><div class="small muted" style="margin-bottom:8px">Add, rename or remove crew members and set their PINs.</div><button class="btn sec block" id="acrew">Crew members</button>'+(G?'<button class="btn sec block" id="aroles" style="margin-top:8px">Administrators</button>':'')+'</div>'+
-    (G?'<div class="card"><h2>Shift codes</h2><div id="codesBox">'+codesEditorHtml(collectCodes(S.data.sheets),S.data.codes||{})+'</div><button class="btn sec block" id="savecodes" style="margin-top:8px">Save codes</button></div>'+
-    '<div class="card"><h2>Master admin PIN</h2><input type="password" inputmode="numeric" maxlength="8" id="newadmin" placeholder="New admin PIN" autocomplete="new-password"><button class="btn sec block" id="chadmin" style="margin-top:8px">Change admin PIN</button></div>':'')+
-    '<div class="card"><h2>Recent changes</h2>'+(S.user?'<button class="btn sec block" id="aupd" style="margin-bottom:8px">See all updates</button>':'')+(log.length?log.map(function(l){return '<div class="small" style="margin:4px 0"><b>'+esc(l.by)+'</b> · '+esc(l.what)+'<div class="muted" style="font-size:11px">'+new Date(l.t).toLocaleString()+'</div></div>';}).join(''):'<div class="small muted">Nothing yet.</div>')+'</div>'+
-    (G?'<div class="card"><h2>Remove everything</h2><div class="small muted" style="margin-bottom:8px">Clears the schedule, PINs and sign-ins from this device.</div><button class="btn danger block" id="awipe">Remove all data</button></div>':'');
+  var role=myRole();if(!role)return;
+  if(!isUnlocked()){promptUnlock().then(function(ok){if(ok)openAdminPanel();});return;}
+  var G=role.all,mine=adminDepts(),log=(S.data.audit||[]).slice(0,10),L=S.data.layers||{};
+  var h='<div class="card"><div class="small" style="color:var(--brand);font-weight:700;margin-bottom:6px">'+esc(roleLabel(S.me))+'</div><h2>Schedule</h2><div class="small muted" style="margin-bottom:8px">'+(mine.length?mine.map(function(d){var l=L[d];return esc(d)+': '+(l&&l.loadedAt?'updated '+new Date(l.loadedAt).toLocaleDateString()+(l.by?' by '+esc(l.by):''):'no schedule loaded');}).join('<br>'):'')+'</div>'+
+    '<button class="btn block" id="adept">Replace '+(G?'department schedules':'my department’s schedule')+'</button><div class="small muted" style="margin:4px 0 0">Pick the full crew schedule file. Only '+(G?'the departments you tick':'<b>'+esc(mine.join(', '))+'</b>')+' change; every other department is left alone.</div></div>'+
+    '<div class="card"><h2>Crew</h2><div class="small muted" style="margin-bottom:8px">Add, rename or remove crew members and set their PINs.</div><button class="btn sec block" id="acrew">Crew members</button><button class="btn sec block" id="ajoin" style="margin-top:8px">Join codes</button>'+(G?'<button class="btn sec block" id="aroles" style="margin-top:8px">Administrators</button>':'')+'</div>'+
+    (G?'<div class="card"><h2>Shift codes</h2><div id="codesBox">'+codesEditorHtml(collectCodes(S.data),S.data.codes||{})+'</div><button class="btn sec block" id="savecodes" style="margin-top:8px">Save codes</button></div>':'')+
+    '<div class="card"><h2>Recent changes</h2><button class="btn sec block" id="aupd" style="margin-bottom:8px">See all updates</button>'+(log.length?log.map(function(l){return '<div class="small" style="margin:4px 0"><b>'+esc(l.by)+'</b> · '+esc(l.what)+'<div class="muted" style="font-size:11px">'+new Date(l.t).toLocaleString()+'</div></div>';}).join(''):'<div class="small muted">Nothing yet.</div>')+'</div>'+
+    '<div class="card"><h2>Security</h2><div class="row"><button class="btn sec" id="achpin" style="flex:1">Change my PIN</button><button class="btn sec" id="alock" style="flex:1">Lock admin tools</button></div></div>';
   sheetModal('Admin tools',h,function(root,close){
     root.querySelector('#adept').onclick=openDeptReplace;
-    var au=root.querySelector('#aupd');if(au)au.onclick=function(){close();S.tab='updates';renderMain();};
     root.querySelector('#acrew').onclick=openCrewList;
+    root.querySelector('#ajoin').onclick=openJoinCodes;
     var ar=root.querySelector('#aroles');if(ar)ar.onclick=openRoles;
-    if(!G)return;
-    var f=root.querySelector('#afile');
-    root.querySelector('#areplace').onclick=function(){f.click();};
-    f.onchange=function(){if(!f.files[0])return;var file=f.files[0],rd=new FileReader();rd.onload=function(){try{var sheets=readWorkbook(new Uint8Array(rd.result));close();startReview(sheets,file.name,false,true,true);}catch(e){toast('That file could not be read.');}};rd.readAsArrayBuffer(file);};
-    root.querySelector('#areview').onclick=function(){close();startReview(S.data.sheets.map(function(s){return {name:s.name,aoa:s.aoa,opts:Object.assign({},s.opts)};}),S.data.fileName,S.data.demo,true);};
-    root.querySelector('#savecodes').onclick=function(){S.data.codes=Object.assign({},S.data.codes||{},readCodesEditor(root.querySelector('#codesBox')));saveData();toast('Codes saved.');};
-    root.querySelector('#chadmin').onclick=async function(){var v=root.querySelector('#newadmin').value;if(!/^\d{4,8}$/.test(v)){toast('Use 4 to 8 digits.');return;}S.data.adminHash=await hashPin(v,'admin');S.data.demo=false;saveData();toast('Admin PIN changed.');root.querySelector('#newadmin').value='';};
-    root.querySelector('#awipe').onclick=function(){if(!confirm('Remove the schedule and all PINs from this device?'))return;[KEY_DATA,KEY_DEV,KEY_LOCK].forEach(store.del);sess.del();S.data=null;S.idx=null;S.master=false;close();render();};
+    root.querySelector('#aupd').onclick=function(){close();S.tab='updates';renderMain();};
+    root.querySelector('#achpin').onclick=openChangePin;
+    root.querySelector('#alock').onclick=async function(){try{await api('/auth/lock',{});}catch(e){}if(S.me)S.me.unlockUntil=0;S.edit=false;close();render();toast('Admin tools locked.');};
+    var sc=root.querySelector('#savecodes');if(sc)sc.onclick=async function(){await doAdmin('/admin/codes',{codes:Object.assign({},S.data.codes||{},readCodesEditor(root.querySelector('#codesBox')))},'Codes saved.');};
   });
 }
 
@@ -860,11 +831,15 @@ function renderMain(){
   $app.querySelectorAll('[data-tab]').forEach(function(b){b.onclick=function(){S.tab=b.getAttribute('data-tab');renderMain();window.scrollTo(0,0);};});
   document.getElementById('menu').onclick=openMenu;
   var v=document.getElementById('view');
+  if(!S.idx.depts.length&&S.tab!=='updates'){v.innerHTML='<div class="card"><b>No schedule has been loaded yet</b><div class="muted small" style="margin:4px 0 10px">'+(myRole()?'Open Admin tools and choose Replace department schedules to load the crew file.':'Your admin has not loaded the crew schedule yet. Check back soon.')+'</div>'+(myRole()?'<button class="btn block" id="emptyAdm">Open Admin tools</button>':'')+'</div>';var ea=document.getElementById('emptyAdm');if(ea)ea.onclick=openAdminPanel;return;}
+  if(S.offline)v.insertAdjacentHTML('beforebegin','<div class="banner" style="margin-top:6px"><span>Offline. Showing the last schedule saved on this phone.</span></div>');
   if(S.tab==='me')viewMe(v);else if(S.tab==='team')viewTeam(v);else if(S.tab==='updates')viewUpdates(v);else viewToday(v);
 }
 function openMenu(){
-  var m=sheetModal('Menu','<div class="card"><b>'+esc(S.user.name)+'</b><div class="muted small">'+esc(S.user.depts.join(' · '))+'</div>'+(myRole()?'<div class="small" style="margin-top:4px;color:var(--brand);font-weight:700">'+(myRole().all?'Administrator · all departments':'Department admin · '+esc(myRole().depts.join(', ')))+'</div>':'')+'</div><button class="btn sec block" id="lo">Sign out</button>'+(myRole()?'<button class="btn sec block" id="adm" style="margin-top:8px">Admin tools</button>':'')+'<div class="small muted" style="margin:14px 0 6px">Appearance</div>'+themeSeg()+'<p class="small muted" style="margin-top:12px">App version: '+esc(APP_VERSION)+'<br>Schedule file: '+esc(S.data.fileName)+'. Last loaded '+new Date(S.data.loadedAt).toLocaleDateString()+'.</p>',function(root,close){
-    root.querySelector('#lo').onclick=function(){sess.del();close();S.user=null;S.master=false;S.edit=false;render();};
+  var rl=myRole();
+  sheetModal('Menu','<div class="card"><b>'+esc(S.user.name)+'</b><div class="muted small">'+esc(S.user.depts.join(' · '))+'</div>'+(rl?'<div class="small" style="margin-top:4px;color:var(--brand);font-weight:700">'+esc(roleLabel(S.me))+'</div>':'')+'</div>'+(rl?'<button class="btn block" id="adm">Admin tools</button>':'')+'<button class="btn sec block" id="chpin" style="margin-top:8px">Change my PIN</button><button class="btn sec block" id="lo" style="margin-top:8px">Sign out</button><div class="small muted" style="margin:14px 0 6px">Appearance</div>'+themeSeg()+'<p class="small muted" style="margin-top:12px">App version: '+esc(APP_VERSION)+'</p>',function(root,close){
+    root.querySelector('#lo').onclick=function(){close();signOut();};
+    root.querySelector('#chpin').onclick=openChangePin;
     var ab=root.querySelector('#adm');if(ab)ab.onclick=function(){close();openAdminPanel();};
     bindTheme(root);
   });
@@ -918,7 +893,7 @@ function monthHtml(u){
   var first=mondayOf(ms),h=weekNav(MONL[p.m-1]+' '+p.y,true)+'<div class="month">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(function(x){return '<div class="h">'+x+'</div>';}).join('');
   for(var i=0;i<42;i++){
     var d=addDays(first,i),dp=isoParts(d);if(i>=35&&dp.m!==p.m)break;
-    var out=dp.m!==p.m,txs=u.depts.map(function(x){return {dp:x,tx:cellText(u.key,x,d)};}).filter(function(x){return x.tx&&!isOff(x.tx);});
+    var out=dp.m!==p.m,txs=u.depts.map(function(x){return {dp:x,tx:cellText(u.key,x,d)};}).filter(function(x){return x.tx;}).sort(function(a,b){return (isOff(a.tx)?1:0)-(isOff(b.tx)?1:0);});
     h+='<div class="c'+(out?' out':'')+(d===t?' today':'')+'"><div class="n">'+dp.d+'</div>'+txs.slice(0,2).map(function(x){var cs=isWorking(x.tx)?crewStart(x.dp,d):'';return '<span class="chip '+shiftClass(x.tx)+'">'+esc(shortTime(x.tx))+'</span>'+(cs?'<span class="mst">'+esc(cs)+'</span>':'');}).join('')+'</div>';
   }
   return h+'</div>';
@@ -953,7 +928,7 @@ function viewTeam(v){
   if(mo){var tw=v.querySelector('.tablewrap'),th=tw&&tw.querySelector('th.today');if(th)tw.scrollLeft=Math.max(0,th.offsetLeft-130);}
   v.querySelectorAll('[data-dept]').forEach(function(b){b.onclick=function(){S.dept=b.getAttribute('data-dept');viewTeam(v);};});
   var tq=document.getElementById('tq');tq.oninput=function(){S.q=tq.value;body();};
-  var et=document.getElementById('editToggle');if(et)et.onclick=function(){S.edit=!S.edit;viewTeam(v);};
+  var et=document.getElementById('editToggle');if(et)et.onclick=function(){if(S.edit){S.edit=false;viewTeam(v);return;}if(isUnlocked()){S.edit=true;viewTeam(v);return;}promptUnlock().then(function(ok){if(ok){S.edit=true;viewTeam(v);}});};
   v.querySelector('tbody').onclick=function(e){
     var c=e.target.closest('[data-c]');if(c){var q=c.getAttribute('data-c'),i2=q.lastIndexOf('|');editCell(q.slice(0,i2),q.slice(i2+1),function(){viewTeam(v);});return;}
     var st=e.target.closest('[data-s]');if(st){var q2=st.getAttribute('data-s'),j=q2.lastIndexOf('|');editStart(q2.slice(0,j),q2.slice(j+1),function(){viewTeam(v);});return;}
@@ -1021,24 +996,9 @@ function viewToday(v){
   v.onclick=function(e){var w=e.target.closest('[data-p]');if(w)openPerson(w.getAttribute('data-p'));};
 }
 
-/* ---------- Sample data ---------- */
-function sampleSheets(){
-  var mon=mondayOf(todayIso()),days=[];for(var i=0;i<14;i++)days.push(addDays(mon,i));
-  var hdr=['Employee'].concat(days);
-  function mk(names,pat){return names.map(function(n,ri){return [n].concat(days.map(function(d,ci){var dw=(ci%7);return pat[(ri+ci+(dw>4?2:0))%pat.length];}));});}
-  var front=mk(['Maria Alvarez','James Carter','Priya Shah','Tom Becker','Linda Park'],['7a-3p','7a-3p','3p-11p','OFF','7a-3p','3p-11p','OFF','PTO']);
-  var kitchen=mk(['Dave Wilson','Sofia Rossi','Marcus Lee','Hannah Cole','Omar Hassan','Grace Kim'],['6a-2p','2p-10p','OFF','6a-2p','10p-6a','2p-10p','OFF']);
-  var maint=mk(['Raymond Cruz','Beth Nolan','Ivan Petrov'],['8a-4p','8a-4p','OFF','OFF','8a-4p','On Call','8a-4p']);
-  return [
-    {name:'Front Desk',aoa:[['Front Desk Schedule'],[],hdr].concat(front),opts:{layout:'auto'}},
-    {name:'Kitchen',aoa:[['Kitchen'],[],hdr].concat(kitchen),opts:{layout:'auto'}},
-    {name:'Maintenance',aoa:[hdr].concat(maint),opts:{layout:'auto'}}
-  ];
-}
-
 /* ---------- boot ---------- */
-window.__tsched={parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell};
-loadData();render();
+window.__tsched={parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh};
+boot();
 })();
 </script>
 </body>
