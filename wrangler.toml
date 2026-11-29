@@ -1,0 +1,14 @@
+name = "oneteam"
+main = "oneteam-worker.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+OWNER_NAME = "Woodliff"
+
+[[durable_objects.bindings]]
+name = "ONETEAM"
+class_name = "OneTeam"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["OneTeam"]
