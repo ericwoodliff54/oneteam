@@ -23,8 +23,10 @@ button{cursor:pointer}
 #app{max-width:980px;margin:0 auto;padding:0 14px 96px}
 header.top{position:sticky;top:0;z-index:20;background:var(--bg);padding:12px 0 8px;display:flex;align-items:center;gap:10px}
 header.top h1{font-size:18px;margin:0;flex:1;letter-spacing:-.01em}
-.userchip{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 4px;max-width:60%}
+.userchip{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 4px;max-width:60%;height:40px}
 .avatar{width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none}
+.userchip{cursor:pointer;font:inherit;color:var(--ink)}.userchip:active{opacity:.8}
+.gear{border:1px solid var(--line);background:var(--card);color:var(--ink);width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}.gear:active{opacity:.8}
 .userchip span.n{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .iconbtn{border:0;background:transparent;color:var(--mute);padding:6px 8px;border-radius:8px;font-size:13px;font-weight:600}
 .iconbtn:hover{color:var(--ink)}
@@ -163,7 +165,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
-var APP_VERSION='2026-11-29 · One Team · shared server + config.js';
+var APP_VERSION='2026-11-29 · One Team · ASO tab, gear settings, Ohio 777';
 
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -366,6 +368,7 @@ function parseSheet(sheet,defYear){
       }
       if(heads.length===1&&!monthSheetName(name))dept=name; // one block on a tab named for the department
       if(!dept)dept=monthSheetName(name)?(heads.length>1?'Group '+(hi+1):'Team'):name;
+      dept=deptName(dept);
       var startCount=0,CSRE=/^(crew\s*start(\s*time)?s?|start\s*times?|crew\s*report|report\s*time)\b/i;
       function labelRow(r){var row=aoa[r]||[];for(var c=0;c<first;c++){if(CSRE.test(String(row[c]||'').trim()))return true;}return false;}
       var startRow=-1;
@@ -401,7 +404,7 @@ function parseSheet(sheet,defYear){
     for(var j=lh.row+1;j<aoa.length;j++){
       var rw=aoa[j],pn2=String(rw[map.name]||'').trim();if(!pn2)continue;
       var pd=parseDateCell(rw[map.date],defYear);if(!pd){bad++;continue;}
-      var dept=(map.dept!=null&&String(rw[map.dept]||'').trim())||name;
+      var dept=deptName((map.dept!=null&&String(rw[map.dept]||'').trim())||name);
       var txt=map.shift!=null?String(rw[map.shift]||'').trim():'';
       if(!txt&&map.start!=null){var s1=String(rw[map.start]||'').trim(),e1=map.end!=null?String(rw[map.end]||'').trim():'';txt=s1&&e1?s1+'-'+e1:s1;}
       if(!txt&&map.shift==null&&map.start==null)txt='Working';
@@ -421,6 +424,8 @@ function parseSheet(sheet,defYear){
 
 /* ---------- Data model ---------- */
 var S={data:null,idx:null,user:null,tab:'me',view:'week',weekStart:null,monthStart:null,dept:'All',q:'',dayIso:null,pending:null};
+var DEPT_NAMES={ohio:'Ohio 777'};
+function deptName(d){var m=Object.assign({},DEPT_NAMES);try{var c=window.ONETEAM_DEPT_NAMES||{};Object.keys(c).forEach(function(k){m[String(k).trim().toLowerCase()]=c[k];});}catch(e){}var t=String(d||'').trim();return m[t.toLowerCase()]||t;}
 function buildIndex(data){
   var server=!!data.server,parsed=server?[]:data.sheets.map(function(sh){return parseSheet(sh);});
   var layers=data.layers||{},ed=data.edits||{},crew=data.crew||{},adds=crew.adds||[],rem=crew.removed||[],ren=crew.renames||{};
@@ -827,20 +832,26 @@ function initialWeek(){return clampWeek(mondayOf(todayIso()));}
 function renderMain(){
   if(!S.weekStart)S.weekStart=initialWeek();
   var u=S.user;
-  $app.innerHTML='<header class="top"><h1>'+({me:'My schedule',team:'Team',today:'Who’s working',updates:'Updates'}[S.tab])+'</h1><div class="userchip"><span class="avatar">'+esc(initials(u.name))+'</span><span class="n">'+esc(u.name)+'</span><button class="iconbtn" id="menu" aria-label="Menu">⋯</button></div></header><main id="view"></main>'+
-  '<nav class="nav"><div class="in">'+['me','team','today','updates'].map(function(t){var n=t==='updates'&&S.tab!=='updates'?unseenCount():0;return '<button data-tab="'+t+'" class="'+(S.tab===t?'on':'')+'">'+NAVICON[t]+(n?'<span class="dot">'+(n>9?'9+':n)+'</span>':'')+'<span>'+({me:'My schedule',team:'Team',today:'Today',updates:'Updates'}[t])+'</span></button>';}).join('')+'</div></nav>';
+  $app.innerHTML='<header class="top"><h1>'+({me:'My schedule',team:'ASO',today:'Who’s working',updates:'Updates'}[S.tab])+'</h1><button class="userchip" id="profileBtn" aria-label="Profile"><span class="avatar">'+esc(initials(u.name))+'</span><span class="n">'+esc(u.name)+'</span></button><button class="gear" id="menu" aria-label="Settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h0a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51h0a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v0a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg></button></header><main id="view"></main>'+
+  '<nav class="nav"><div class="in">'+['me','team','today','updates'].map(function(t){var n=t==='updates'&&S.tab!=='updates'?unseenCount():0;return '<button data-tab="'+t+'" class="'+(S.tab===t?'on':'')+'">'+NAVICON[t]+(n?'<span class="dot">'+(n>9?'9+':n)+'</span>':'')+'<span>'+({me:'My schedule',team:'ASO',today:'Today',updates:'Updates'}[t])+'</span></button>';}).join('')+'</div></nav>';
   $app.querySelectorAll('[data-tab]').forEach(function(b){b.onclick=function(){S.tab=b.getAttribute('data-tab');renderMain();window.scrollTo(0,0);};});
   document.getElementById('menu').onclick=openMenu;
+  document.getElementById('profileBtn').onclick=openProfile;
   var v=document.getElementById('view');
   if(!S.idx.depts.length&&S.tab!=='updates'){v.innerHTML='<div class="card"><b>No schedule has been loaded yet</b><div class="muted small" style="margin:4px 0 10px">'+(myRole()?'Open Admin tools and choose Replace department schedules to load the crew file.':'Your admin has not loaded the crew schedule yet. Check back soon.')+'</div>'+(myRole()?'<button class="btn block" id="emptyAdm">Open Admin tools</button>':'')+'</div>';var ea=document.getElementById('emptyAdm');if(ea)ea.onclick=openAdminPanel;return;}
   if(S.offline)v.insertAdjacentHTML('beforebegin','<div class="banner" style="margin-top:6px"><span>Offline. Showing the last schedule saved on this phone.</span></div>');
   if(S.tab==='me')viewMe(v);else if(S.tab==='team')viewTeam(v);else if(S.tab==='updates')viewUpdates(v);else viewToday(v);
 }
-function openMenu(){
+function openProfile(){
   var rl=myRole();
-  sheetModal('Menu','<div class="card"><b>'+esc(S.user.name)+'</b><div class="muted small">'+esc(S.user.depts.join(' · '))+'</div>'+(rl?'<div class="small" style="margin-top:4px;color:var(--brand);font-weight:700">'+esc(roleLabel(S.me))+'</div>':'')+'</div>'+(rl?'<button class="btn block" id="adm">Admin tools</button>':'')+'<button class="btn sec block" id="chpin" style="margin-top:8px">Change my PIN</button><button class="btn sec block" id="lo" style="margin-top:8px">Sign out</button><div class="small muted" style="margin:14px 0 6px">Appearance</div>'+themeSeg()+'<p class="small muted" style="margin-top:12px">App version: '+esc(APP_VERSION)+'</p>',function(root,close){
+  sheetModal('Profile','<div class="card" style="text-align:center"><div class="avatar" style="width:56px;height:56px;font-size:20px;margin:0 auto 8px">'+esc(initials(S.user.name))+'</div><b style="font-size:18px">'+esc(S.user.name)+'</b><div class="muted small">'+esc(S.user.depts.join(' · '))+'</div>'+(rl?'<div class="small" style="margin-top:6px;color:var(--brand);font-weight:700">'+esc(roleLabel(S.me))+'</div>':'')+'</div><button class="btn sec block" id="chpin">Change my PIN</button><button class="btn sec block" id="lo" style="margin-top:8px">Sign out</button>',function(root,close){
     root.querySelector('#lo').onclick=function(){close();signOut();};
     root.querySelector('#chpin').onclick=openChangePin;
+  });
+}
+function openMenu(){
+  var rl=myRole();
+  sheetModal('Settings',(rl?'<button class="btn block" id="adm">Admin tools</button>':'')+'<div class="small muted" style="margin:14px 0 6px">Appearance</div>'+themeSeg()+'<p class="small muted" style="margin-top:12px">One Team · version '+esc(APP_VERSION)+'</p>',function(root,close){
     var ab=root.querySelector('#adm');if(ab)ab.onclick=function(){close();openAdminPanel();};
     bindTheme(root);
   });
