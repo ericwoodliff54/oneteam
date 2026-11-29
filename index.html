@@ -135,6 +135,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
+var APP_VERSION='2026-11-29 · crew start + 4 departments';
 var KEY_DATA='tsched_data_v1',KEY_DEV='tsched_devpins_v1',KEY_SESS='tsched_session_v1',KEY_LOCK='tsched_lock_v1';
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -338,13 +339,12 @@ function parseSheet(sheet,defYear){
       }
       if(heads.length===1&&!monthSheetName(name))dept=name; // one block on a tab named for the department
       if(!dept)dept=monthSheetName(name)?(heads.length>1?'Group '+(hi+1):'Team'):name;
-      var startCount=0;
-      for(var rs=h.row-1;rs>h.prevEnd;rs--){
-        if(/^crew\s*start/i.test(String((aoa[rs]||[])[nameCol]||'').trim())){
-          cols.forEach(function(cc){var sv=String((aoa[rs]||[])[cc.col]||'').trim();if(sv!==''){res.starts.push({dept:dept,k:cc.iso||('d'+cc.dow),text:fmtStart(sv)});startCount++;}});
-          break;
-        }
-      }
+      var startCount=0,CSRE=/^(crew\s*start(\s*time)?s?|start\s*times?|crew\s*report|report\s*time)\b/i;
+      function labelRow(r){var row=aoa[r]||[];for(var c=0;c<first;c++){if(CSRE.test(String(row[c]||'').trim()))return true;}return false;}
+      var startRow=-1;
+      for(var rs=h.row-1;rs>h.prevEnd&&startRow<0;rs--){if(labelRow(rs))startRow=rs;}
+      for(var rs2=h.endRow+1;rs2<=blockEnd&&startRow<0&&rs2<=h.endRow+12;rs2++){if(labelRow(rs2))startRow=rs2;}
+      if(startRow>=0){cols.forEach(function(cc){var sv=String((aoa[startRow]||[])[cc.col]||'').trim();if(sv!==''){res.starts.push({dept:dept,k:cc.iso||('d'+cc.dow),text:fmtStart(sv)});startCount++;}});}
       meta.startDays=(meta.startDays||0)+startCount;
       var pinCol=null;(aoa[h.row]||[]).forEach(function(v,c){if(pinCol==null&&/^(pin|passcode)$/i.test(String(v).trim()))pinCol=c;});
       if(pinCol!=null&&!pinColsSeen[pinCol]){pinColsSeen[pinCol]=1;res.pinCols.push(pinCol);}
@@ -359,7 +359,7 @@ function parseSheet(sheet,defYear){
         if(pinCol!=null&&row[pinCol])res.pins.push({name:pn,pin:String(row[pinCol]).trim()});
         cols.forEach(function(cc){var t=String(row[cc.col]||'').trim();if(t!==''){res.entries.push({person:pn,dept:dept,k:cc.iso||('d'+cc.dow),text:t});}});
       }
-      meta.blocks.push({dept:dept,people:count});
+      meta.blocks.push({dept:dept,people:count,starts:startCount});
       cols.forEach(function(cc){if(cc.iso){if(!meta.min||cc.iso<meta.min)meta.min=cc.iso;if(!meta.max||cc.iso>meta.max)meta.max=cc.iso;}});
     });
     meta.people=res.people.length;meta.weekly=!meta.min;
@@ -501,6 +501,7 @@ function renderReview(){
     var sm=summarize(sh),o=sh.opts||{},m=sm.r.meta,ok=m.kind==='dept'&&(m.layout==='grid'||m.layout==='list')&&m.people>0||m.kind==='pins';
     html+='<div class="card" data-sheet="'+i+'"><div class="row"><b style="flex:1">'+esc(sh.name)+'</b><span class="pill" style="'+(ok?'':'background:#fee2e2;color:#b91c1c')+'">'+(ok?'OK':'Needs a look')+'</span></div><div class="small muted" style="margin:4px 0 6px">'+esc(sm.txt)+'</div>';
     sm.r.meta.warnings.forEach(function(w){html+='<div class="warn">'+esc(w)+'</div>';});
+    if(m.blocks&&m.blocks.length){html+='<div class="small" style="margin-top:6px"><span class="muted">Crew start times:</span> '+m.blocks.map(function(b){return esc(b.dept)+(b.starts?' ✓ '+b.starts+' days':' <b style="color:#b45309">not found</b>');}).join(' · ')+'</div>';}
     var names=sm.r.people.slice(0,6).map(function(p){return esc(p.name);}).join(', ');
     if(names)html+='<div class="small" style="margin-top:6px"><span class="muted">People:</span> '+names+(sm.r.people.length>6?', …':'')+'</div>';
     html+='<details style="margin-top:6px"><summary>Advanced</summary><label class="f">Layout</label><select data-opt="layout"><option value="auto"'+(o.layout==='auto'?' selected':'')+'>Detect automatically</option><option value="grid"'+(o.layout==='grid'?' selected':'')+'>Grid: names down the side, dates across</option><option value="list"'+(o.layout==='list'?' selected':'')+'>List: one row per person per day</option><option value="skip"'+(o.layout==='skip'?' selected':'')+'>Skip this tab</option></select>';
@@ -560,7 +561,7 @@ function renderLogin(){
   $app.innerHTML='<div class="center"><h1>Who are you?</h1><p class="muted" style="margin:0 0 10px">Find your name to see your schedule.</p>'+
   (S.data.demo?'<div class="banner"><span>Demo data. Pick anyone and create a PIN. Admin PIN is <b>1234</b>.</span></div>':'')+
   '<input type="search" id="find" placeholder="Search your name" autocomplete="off"><div class="people-list" id="plist"></div>'+
-  '<div style="text-align:center;margin-top:14px"><button class="iconbtn" id="adminLink">Admin</button></div></div>';
+  '<div style="text-align:center;margin-top:14px"><button class="iconbtn" id="adminLink">Admin</button><div class="small muted">Version '+esc(APP_VERSION)+'</div></div></div>';
   var find=document.getElementById('find'),pl=document.getElementById('plist');
   function draw(){
     var q=normKey(find.value),rows=S.idx.list.filter(function(p){return !q||p.key.indexOf(q)>=0;}).slice(0,200);
@@ -654,7 +655,7 @@ function renderMain(){
   if(S.tab==='me')viewMe(v);else if(S.tab==='team')viewTeam(v);else viewToday(v);
 }
 function openMenu(){
-  var m=sheetModal('Menu','<div class="card"><b>'+esc(S.user.name)+'</b><div class="muted small">'+esc(S.user.depts.join(' · '))+'</div></div><button class="btn sec block" id="lo">Sign out</button><button class="btn sec block" id="adm" style="margin-top:8px">Admin</button><p class="small muted" style="margin-top:12px">Schedule file: '+esc(S.data.fileName)+'. Last loaded '+new Date(S.data.loadedAt).toLocaleDateString()+'.</p>',function(root,close){
+  var m=sheetModal('Menu','<div class="card"><b>'+esc(S.user.name)+'</b><div class="muted small">'+esc(S.user.depts.join(' · '))+'</div></div><button class="btn sec block" id="lo">Sign out</button><button class="btn sec block" id="adm" style="margin-top:8px">Admin</button><p class="small muted" style="margin-top:12px">App version: '+esc(APP_VERSION)+'<br>Schedule file: '+esc(S.data.fileName)+'. Last loaded '+new Date(S.data.loadedAt).toLocaleDateString()+'.</p>',function(root,close){
     root.querySelector('#lo').onclick=function(){sess.del();close();S.user=null;render();};
     root.querySelector('#adm').onclick=function(){close();openAdminGate();};
   });
