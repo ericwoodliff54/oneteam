@@ -316,10 +316,10 @@ export class OneTeam {
       const days = Array.isArray(b.days) ? b.days.filter(isIso).slice(0, 62) : [];
       if (!days.length) throw bad('Bad date.');
       const S = (m.edits.starts[b.dept] = m.edits.starts[b.dept] || {});
-      const kind = b.kind === 'event' ? 'event' : (b.mech || b.kind === 'mech') ? 'mech' : 'crew', pre = kind === 'event' ? 'e' : kind === 'mech' ? 'm' : '', lim = kind === 'event' ? 40 : 12;
+      const kind = b.kind === 'event' ? 'event' : b.kind === 'adv' ? 'adv' : (b.mech || b.kind === 'mech') ? 'mech' : 'crew', pre = kind === 'event' ? 'e' : kind === 'mech' ? 'm' : kind === 'adv' ? 'a' : '', lim = kind === 'event' ? 40 : 12;
       for (const d of days) { if (b.text === null) delete S[pre + d]; else S[pre + d] = clip(b.text, lim); }
       if (!Object.keys(S).length) delete m.edits.starts[b.dept];
-      this.audit(by, (kind === 'event' ? 'Event ' : kind === 'mech' ? 'Mech start ' : 'Crew start ') + b.dept + ' ' + days[0] + (days.length > 1 ? ' (week)' : '') + ' → ' + (b.text === null ? 'reverted' : (clip(b.text, lim) || 'none')), { dept: b.dept });
+      this.audit(by, (kind === 'event' ? 'Event ' : kind === 'mech' ? 'Mech start ' : kind === 'adv' ? 'Adv start ' : 'Crew start ') + b.dept + ' ' + days[0] + (days.length > 1 ? ' (week)' : '') + ' → ' + (b.text === null ? 'reverted' : (clip(b.text, lim) || 'none')), { dept: b.dept });
       this.bump(b.dept, by);
       await this.save(); return { ok: true };
     }
@@ -512,7 +512,7 @@ export class OneTeam {
   cleanImport(g) {
     g = g || {};
     const entries = (Array.isArray(g.entries) ? g.entries : []).filter((e) => e && typeof e.person === 'string' && (isIso(e.k) || isDow(e.k))).map((e) => ({ person: clip(e.person, 40), k: e.k, text: clip(e.text, 30) }));
-    const starts = (Array.isArray(g.starts) ? g.starts : []).filter((e) => e && (isIso(e.k) || isDow(e.k))).map((e) => (e.m ? { k: e.k, text: clip(e.text, 12), m: 1 } : e.e ? { k: e.k, text: clip(e.text, 40), e: 1 } : { k: e.k, text: clip(e.text, 12) }));
+    const starts = (Array.isArray(g.starts) ? g.starts : []).filter((e) => e && (isIso(e.k) || isDow(e.k))).map((e) => (e.m ? { k: e.k, text: clip(e.text, 12), m: 1 } : e.a ? { k: e.k, text: clip(e.text, 12), a: 1 } : e.e ? { k: e.k, text: clip(e.text, 40), e: 1 } : { k: e.k, text: clip(e.text, 12) }));
     const people = (Array.isArray(g.people) ? g.people : []).map((p) => clip(p, 40).trim()).filter(Boolean).slice(0, 400);
     const ks = entries.concat(starts).map((e) => e.k).filter(isIso).sort();
     return { entries, starts, people, dups: (Array.isArray(g.dups) ? g.dups : []).map((x) => clip(x, 40)).filter(Boolean).slice(0, 20), min: ks[0] || null, max: ks[ks.length - 1] || null, weekly: entries.concat(starts).some((e) => isDow(e.k)), fileName: clip(g.fileName, 80) };
@@ -607,11 +607,11 @@ export class OneTeam {
       }
     }
     // crew start changes
-    const oldS = new Map(); for (const s of L.starts || []) if (isIso(s.k) && inRange(s.k)) oldS.set((s.m ? 'm' : s.e ? 'e' : '') + s.k, s.text);
-    for (const [k, t] of Object.entries(m.edits.starts[dept] || {})) if (inRange(k.replace(/^[me](?=\d)/, ''))) oldS.set(k, t);
-    const newS = new Map(); for (const s of g.starts) if (isIso(s.k)) newS.set((s.m ? 'm' : s.e ? 'e' : '') + s.k, s.text);
+    const oldS = new Map(); for (const s of L.starts || []) if (isIso(s.k) && inRange(s.k)) oldS.set((s.m ? 'm' : s.a ? 'a' : s.e ? 'e' : '') + s.k, s.text);
+    for (const [k, t] of Object.entries(m.edits.starts[dept] || {})) if (inRange(k.replace(/^[mea](?=\d)/, ''))) oldS.set(k, t);
+    const newS = new Map(); for (const s of g.starts) if (isIso(s.k)) newS.set((s.m ? 'm' : s.a ? 'a' : s.e ? 'e' : '') + s.k, s.text);
     const startChanges = [];
-    for (const k of new Set([...oldS.keys(), ...newS.keys()])) { const o = oldS.get(k) || '', n = newS.get(k) || ''; if (o !== n && startChanges.length < MAX_LIST) startChanges.push({ k: k.replace(/^[me](?=\d)/, ''), o, n, m: /^m\d/.test(k), e: /^e\d/.test(k) }); }
+    for (const k of new Set([...oldS.keys(), ...newS.keys()])) { const o = oldS.get(k) || '', n = newS.get(k) || ''; if (o !== n && startChanges.length < MAX_LIST) startChanges.push({ k: k.replace(/^[mea](?=\d)/, ''), o, n, m: /^m\d/.test(k), a: /^a\d/.test(k), e: /^e\d/.test(k) }); }
     // rename suggestions
     const suggestions = [];
     // the most common value on each day across the crew; only days where a person differs from it say anything about who they are
@@ -710,7 +710,7 @@ export class OneTeam {
     L.fileName = g.fileName; L.loadedAt = Date.now(); L.by = by;
     c.layers[d] = L; c.dirty.add('L:' + d);
     for (const ck of Object.keys(m.edits.cells)) { if (ck.slice(ck.indexOf('|') + 1) !== d) continue; for (const k of Object.keys(m.edits.cells[ck])) if (inNew(k)) delete m.edits.cells[ck][k]; if (!Object.keys(m.edits.cells[ck]).length) delete m.edits.cells[ck]; }
-    const so = m.edits.starts[d]; if (so) { for (const k of Object.keys(so)) if (inNew(k.replace(/^[me](?=\d)/, ''))) delete so[k]; if (!Object.keys(so).length) delete m.edits.starts[d]; }
+    const so = m.edits.starts[d]; if (so) { for (const k of Object.keys(so)) if (inNew(k.replace(/^[mea](?=\d)/, ''))) delete so[k]; if (!Object.keys(so).length) delete m.edits.starts[d]; }
     if (g.seed) {
       const lm = this.lmap();
       for (const nm of people.concat(entries.map((e) => e.person))) {
