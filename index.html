@@ -1386,7 +1386,7 @@ function bindNav(root,again){
     var d=+b.getAttribute('data-nav');
     if((S.tab==='me'&&S.view==='month')||(S.tab==='team'&&S.tview==='month')){
       if(d===0){S.monthStart=todayIso().slice(0,8)+'01';}
-      else{var p=isoParts(S.monthStart),mo=p.m+d,y=p.y;if(mo<1){mo=12;y--;}if(mo>12){mo=1;y++;}var nm=mkIso(y,mo,1);var lo=S.idx.min?S.idx.min.slice(0,8)+'01':nm,hi=S.idx.max?S.idx.max.slice(0,8)+'01':nm;S.monthStart=nm<lo?lo:(nm>hi?hi:nm);}
+      else{if(!S.monthStart)S.monthStart=S.weekStart.slice(0,8)+'01';var p=isoParts(S.monthStart),mo=p.m+d,y=p.y;if(mo<1){mo=12;y--;}if(mo>12){mo=1;y++;}var nm=mkIso(y,mo,1);var lo=S.idx.min?S.idx.min.slice(0,8)+'01':nm,hi=S.idx.max?S.idx.max.slice(0,8)+'01':nm;S.monthStart=nm<lo?lo:(nm>hi?hi:nm);}
     }else stepWeek(d);
     again();};});
 }
