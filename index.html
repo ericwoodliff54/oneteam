@@ -131,6 +131,9 @@ table.grid tr.tallyrow td{border-top:1px solid var(--line);font-variant-numeric:
 .month .c.sel{outline:1.5px solid var(--brand);outline-offset:-1.5px}
 .month .c .n{font-size:11px;font-weight:700;color:var(--mute);display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;border-radius:50%}
 .month .c.today .n{background:var(--brand);color:#fff}
+.month .c .mev{display:block;margin-top:2px;font-size:9px;font-weight:700;line-height:1.15;padding:1px 3px;border-radius:4px;background:rgba(234,179,8,.18);color:#92400e;border-left:2px solid var(--gold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root[data-theme=dark] .month .c .mev{color:#fcd34d}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .month .c .mev{color:#fcd34d}}
 .month .c .chip .cc,.month .c .chip .ct{display:block;overflow:hidden;text-overflow:ellipsis}
 .month .c .chip .ct{font-size:9px;font-weight:800;opacity:.9;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:0}
 .month .c .chip{font-size:9.5px;letter-spacing:-.3px;padding:0 3px;margin-top:2px;border-radius:5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -241,6 +244,7 @@ table.grid.mo tr.deptrow td{min-width:0}
   .month .c .chip{font-size:12.5px;padding:3px 8px;margin-top:5px;border-radius:7px;letter-spacing:0}
   .month .c .chip{display:flex;justify-content:space-between;align-items:center;gap:8px}
   .month .c .chip .ct{font-size:12px;opacity:.95}
+  .month .c .mev{font-size:11.5px;padding:3px 7px;margin-top:5px;border-radius:6px}
   .card:has(>.day){display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;padding:18px}
   .card:has(>.day) .weeknav{grid-column:1/-1}
   .day,.day:last-child{flex-direction:column;align-items:flex-start;gap:8px;padding:12px;border:1px solid var(--line);border-radius:14px;min-height:150px;transition:box-shadow .15s}
@@ -293,7 +297,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
-var APP_VERSION='2026-12-06 · One Team · events per day on My schedule';
+var APP_VERSION='2026-12-06 · One Team · events in My schedule month';
 
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -1307,7 +1311,7 @@ function monthHtml(u){
   for(var i=0;i<42;i++){
     var d=addDays(first,i),dp=isoParts(d);if(i>=35&&dp.m!==p.m)break;
     var out=dp.m!==p.m,txs=u.depts.map(function(x){return {dp:x,tx:cellText(u.key,x,d)};}).filter(function(x){return x.tx;}).sort(function(a,b){return (isOff(a.tx)?1:0)-(isOff(b.tx)?1:0);});
-    h+='<div class="c'+(out?' out':'')+(d===t?' today':'')+'" data-d="'+d+'"><div class="n">'+dp.d+'</div>'+((anyNotes(d,evDepts(u))||evDepts(u).some(function(x){return eventFor(x,d);}))?'<span class="nd">●</span>':'')+txs.slice(0,2).map(function(x){var cs=startFor(x.dp,d,x.tx);return '<span class="chip '+chipClass(x.tx)+' '+overWork(u.key,d,x.tx)+'"><span class="cc">'+esc(shortTime(x.tx))+'</span>'+(cs?'<span class="ct">'+esc(cs)+'</span>':'')+'</span>';}).join('')+'</div>';
+    h+='<div class="c'+(out?' out':'')+(d===t?' today':'')+'" data-d="'+d+'"><div class="n">'+dp.d+'</div>'+((anyNotes(d,evDepts(u))||evDepts(u).some(function(x){return eventFor(x,d);}))?'<span class="nd">●</span>':'')+txs.slice(0,2).map(function(x){var cs=startFor(x.dp,d,x.tx);return '<span class="chip '+chipClass(x.tx)+' '+overWork(u.key,d,x.tx)+'"><span class="cc">'+esc(shortTime(x.tx))+'</span>'+(cs?'<span class="ct">'+esc(cs)+'</span>':'')+'</span>';}).join('')+evDepts(u).map(function(x){var e=eventFor(x,d);return e?'<span class="mev" title="'+esc(e)+'">'+esc(e)+'</span>':'';}).join('')+'</div>';
   }
   return h+'</div>';
 }
