@@ -117,6 +117,11 @@ label.f{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:10
 .st{font-size:11px;font-weight:700;color:var(--brand);margin-left:8px;white-space:nowrap}
 table.grid tr.startrow td{font-size:11px;padding-top:3px;padding-bottom:3px}
 .ed{outline:1.5px dashed var(--brand);outline-offset:-2px;cursor:pointer}.edoff{opacity:.45}
+.nd{display:block;color:var(--gold);font-size:8px;line-height:6px}
+table.grid thead th{cursor:pointer}
+table.grid tr.tallyrow td{border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.month .c .nd{position:absolute;top:2px;right:4px}
+.month .c{position:relative}
 .month{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .month .h{font-size:11px;text-transform:uppercase;color:var(--mute);font-weight:700;text-align:center;padding:2px 0}
 .month .c{min-height:74px;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--card);overflow:hidden;cursor:pointer;font-variant-numeric:tabular-nums}
@@ -281,7 +286,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
-var APP_VERSION='2026-12-06 · One Team · crew order';
+var APP_VERSION='2026-12-06 · One Team · one A, B, C per day';
 
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -586,6 +591,46 @@ function buildIndex(data){
   return {parsed:parsed,people:people,list:list,cells:cells,starts:starts,min:min,max:max,weekly:weekly&&!dated,mixed:weekly&&dated,depts:depts};
 }
 function deptList(ix,d){var o=(S.data&&S.data.order&&S.data.order[d])||[],pos={};o.forEach(function(k,i){pos[k]=i;});return ix.list.filter(function(p){return p.depts.indexOf(d)>=0;}).sort(function(a,b){var x=pos[a.key],y=pos[b.key];x=x==null?1e6:x;y=y==null?1e6:y;return x-y||a.name.localeCompare(b.name);});}
+
+/* ---------- Daily tally + day notes ---------- */
+function shiftTok(t){return String(t||'').trim().toUpperCase().split(/[\s\/\-–—:(,]+/)[0];}
+function dayTally(dp,d){
+  var x=0,a=0,b=0,c=0;
+  deptList(S.idx,dp).forEach(function(p){var k=shiftTok(cellText(p.key,dp,d));if(k==='X')x++;else if(k==='A')a++;else if(k==='B')b++;else if(k==='C')c++;});
+  var w=a+b+c>0;return {x:x,a:a,b:b,c:c,crew:x+1,hasW:w,flag:w&&(a!==1||b!==1||c!==1)};
+}
+function canTally(dp){var r=myRole();return !!r&&(r.all||r.depts.indexOf(dp)>=0);}
+function isAnyAdmin(){return !!myRole();}
+function notesFor(d){return ((S.data&&S.data.notes)||{})[d]||[];}
+function tallyHtml(dp,d){var t=dayTally(dp,d);return '<div class="row" style="justify-content:space-between;margin:4px 0"><b>'+esc(dp)+'</b><span class="small">Crew <b>'+t.crew+'</b>'+(t.hasW?' · '+['A','B','C'].map(function(L,i){var n=[t.a,t.b,t.c][i];return '<span style="'+(n!==1?'color:var(--bad,#c33);font-weight:800':'')+'">'+L+' '+n+'</span>';}).join(' · ')+(t.flag?' ⚠':''):'')+'</span></div>';}
+function notesBlock(d){
+  var ns=notesFor(d),adm=isAnyAdmin();
+  var h='<div class="card" id="nbox"><h2>Notes for the day</h2>';
+  h+=ns.length?ns.map(function(n){return '<div style="margin:8px 0;padding:8px 10px;border-left:3px solid var(--gold);background:var(--card)"><div style="white-space:pre-wrap">'+esc(n.text)+'</div><div class="small muted">'+esc(n.by)+' · '+esc(new Date(n.t).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+(adm?' · <a href="#" data-ndel="'+esc(n.id)+'">Delete</a>':'')+'</div></div>';}).join(''):'<div class="muted small">No notes for this day.</div>';
+  if(adm)h+='<textarea id="ntxt" rows="3" maxlength="1000" placeholder="Add a note for the crew" style="width:100%;margin-top:8px"></textarea><button class="btn block" id="nadd" style="margin-top:6px">Add note</button>';
+  return h+'</div>';
+}
+function bindNotes(root,d,redraw){
+  var add=root.querySelector('#nadd');
+  async function go(body){
+    if(!isUnlocked()){var ok=await promptUnlock();if(!ok)return;}
+    try{await adminApi('/admin/note',body);await refresh(true);redraw();}catch(e){toast(e.message||'Could not save the note.');}
+  }
+  if(add)add.onclick=function(){var t=root.querySelector('#ntxt').value.trim();if(!t)return;go({iso:d,text:t});};
+  root.querySelectorAll('[data-ndel]').forEach(function(a){a.onclick=function(e){e.preventDefault();if(confirm('Delete this note?'))go({iso:d,id:a.getAttribute('data-ndel'),del:true});};});
+}
+function openDayInfo(d){
+  function html(){
+    var h=(d===todayIso()?'<div class="small" style="margin:-4px 0 6px"><span class="pill">Today</span></div>':'');
+    var ds=S.idx.depts.filter(canTally);
+    if(ds.length)h+='<div class="card"><h2>Crew count</h2><div class="small muted" style="margin-bottom:4px">Crew is X shifts plus one. There should be exactly one A, one B and one C.</div>'+ds.map(function(dp){return tallyHtml(dp,d);}).join('')+'</div>';
+    return h+notesBlock(d);
+  }
+  var m=sheetModal(fmtDay(d),'<div id="dib"></div>',function(root){
+    function draw(){var b=root.querySelector('#dib');b.innerHTML=html();bindNotes(b,d,draw);}
+    draw();
+  },function(){if(S.tab==='team'&&document.getElementById('view'))viewTeam(document.getElementById('view'));else if(S.tab==='today'&&document.getElementById('view'))viewToday(document.getElementById('view'));});
+}
 function crewStart(dept,iso){var m=S.idx.starts,k1=dept+'|'+iso;if(m.has(k1))return m.get(k1);return m.get(dept+'|d'+dowOf(iso))||'';}
 /* ---------- Theme + updates ---------- */
 var KEY_THEME='tsched_theme_v1',KEY_SEEN='tsched_seen_v1';
@@ -643,7 +688,7 @@ function isUnlocked(){return !!(S.me&&S.me.unlockUntil>Date.now());}
 function applyState(st){
   S.me=st.me;
   if(st.unchanged)return false;
-  S.rev=st.rev;S.data={server:true,users:st.users,layers:st.layers,edits:st.edits,codes:st.codes,audit:st.audit,joinCodes:st.joinCodes||{},hist:st.hist||[],openJoin:!!st.openJoin,order:st.order||{}};
+  S.rev=st.rev;S.data={server:true,users:st.users,layers:st.layers,edits:st.edits,codes:st.codes,audit:st.audit,joinCodes:st.joinCodes||{},hist:st.hist||[],openJoin:!!st.openJoin,order:st.order||{},notes:st.notes||{}};
   S.idx=buildIndex(S.data);
   var p=S.idx.people.get(S.me.key);S.user=p||{key:S.me.key,name:S.me.name,depts:[]};
   return true;
@@ -1202,8 +1247,10 @@ function openDay(u,d,el){
     deptList(S.idx,dp).forEach(function(p){var tx=cellText(p.key,dp,d);if(tx&&isWorking(tx))on.push({p:p,tx:tx});else if(tx)off++;});
     body+='<div class="card"><h2>'+esc(dp)+' · '+on.length+' working'+(off?' <span class="muted small" style="font-weight:600">· '+off+' off</span>':'')+'</h2>'+(on.length?on.map(function(x){return '<div class="ppl'+(x.p.key===u.key?' me':'')+'"><b>'+esc(x.p.name)+'</b>'+chip(x.tx)+'</div>';}).join(''):'<div class="muted small">No one is scheduled.</div>')+'</div>';
   });
-  body+='<button class="btn sec block" id="dfull">See full crew schedule</button>';
+  var tds=u.depts.filter(canTally);if(tds.length)body+='<div class="card"><h2>Crew count</h2>'+tds.map(function(dp){return tallyHtml(dp,d);}).join('')+'</div>';
+  body+='<div id="dnotes"></div><button class="btn sec block" id="dfull">See full crew schedule</button>';
   sheetModal(fmtDay(d),body,function(root,close){
+    function dn(){var b=root.querySelector('#dnotes');b.innerHTML=notesBlock(d);bindNotes(b,d,dn);}dn();
     root.querySelector('#dfull').onclick=function(){close();S.tab='team';S.weekStart=clampWeek(mondayOf(d));renderMain();window.scrollTo(0,0);};
   },function(){if(el)el.classList.remove('sel');});
 }
@@ -1221,7 +1268,7 @@ function weekHtml(u,nav){
   days.forEach(function(d){
     var p=isoParts(d),shown=u.depts.map(function(dp){return {dp:dp,tx:cellText(u.key,dp,d)};});
     var working=shown.filter(function(s){return s.tx&&isWorking(s.tx);}),list=working.length?working:[shown.find(function(s){return s.tx&&!isOff(s.tx);})||shown.find(function(s){return s.tx;})||{dp:u.depts[0],tx:''}];
-    h+='<div class="day'+(d===t?' today':'')+'" data-d="'+d+'"><div class="dt"><div class="w">'+DOWS[dowOf(d)]+'</div><div class="n">'+p.d+'</div></div><div class="shifts">'+list.map(function(s){return '<div>'+chip(s.tx,'Off')+(codeLabel(s.tx)?'<span class="dept">'+esc(codeLabel(s.tx))+'</span>':'')+(s.tx&&isWorking(s.tx)&&crewStart(s.dp,d)?'<span class="st">Crew start '+esc(crewStart(s.dp,d))+'</span>':'')+(u.depts.length>1&&s.tx&&!isOff(s.tx)?'<span class="dept">'+esc(s.dp)+'</span>':'')+'</div>';}).join('')+'</div></div>';
+    h+='<div class="day'+(d===t?' today':'')+'" data-d="'+d+'"><div class="dt"><div class="w">'+DOWS[dowOf(d)]+'</div><div class="n">'+p.d+'</div>'+(notesFor(d).length?'<span class="nd">●</span>':'')+'</div><div class="shifts">'+list.map(function(s){return '<div>'+chip(s.tx,'Off')+(codeLabel(s.tx)?'<span class="dept">'+esc(codeLabel(s.tx))+'</span>':'')+(s.tx&&isWorking(s.tx)&&crewStart(s.dp,d)?'<span class="st">Crew start '+esc(crewStart(s.dp,d))+'</span>':'')+(u.depts.length>1&&s.tx&&!isOff(s.tx)?'<span class="dept">'+esc(s.dp)+'</span>':'')+'</div>';}).join('')+'</div></div>';
   });
   return h;
 }
@@ -1231,7 +1278,7 @@ function monthHtml(u){
   for(var i=0;i<42;i++){
     var d=addDays(first,i),dp=isoParts(d);if(i>=35&&dp.m!==p.m)break;
     var out=dp.m!==p.m,txs=u.depts.map(function(x){return {dp:x,tx:cellText(u.key,x,d)};}).filter(function(x){return x.tx;}).sort(function(a,b){return (isOff(a.tx)?1:0)-(isOff(b.tx)?1:0);});
-    h+='<div class="c'+(out?' out':'')+(d===t?' today':'')+'" data-d="'+d+'"><div class="n">'+dp.d+'</div>'+txs.slice(0,2).map(function(x){var cs=isWorking(x.tx)?crewStart(x.dp,d):'';return '<span class="chip '+chipClass(x.tx)+'"><span class="cc">'+esc(shortTime(x.tx))+'</span>'+(cs?'<span class="ct">'+esc(cs)+'</span>':'')+'</span>';}).join('')+'</div>';
+    h+='<div class="c'+(out?' out':'')+(d===t?' today':'')+'" data-d="'+d+'"><div class="n">'+dp.d+'</div>'+(notesFor(d).length?'<span class="nd">●</span>':'')+txs.slice(0,2).map(function(x){var cs=isWorking(x.tx)?crewStart(x.dp,d):'';return '<span class="chip '+chipClass(x.tx)+'"><span class="cc">'+esc(shortTime(x.tx))+'</span>'+(cs?'<span class="ct">'+esc(cs)+'</span>':'')+'</span>';}).join('')+'</div>';
   }
   return h+'</div>';
 }
@@ -1243,7 +1290,7 @@ function viewTeam(v){
   var h='<div class="filters">'+['All'].concat(ix.depts).map(function(d){return '<button data-dept="'+esc(d)+'" class="'+(S.dept===d?'on':'')+'">'+esc(d)+'</button>';}).join('')+'</div>';
   var eds=adminDepts();if(!eds.length)S.edit=false;
   h+='<div class="row" style="margin-bottom:10px"><input type="search" id="tq" placeholder="Search people" value="'+esc(S.q)+'" style="flex:1">'+(eds.length?'<button class="btn '+(S.edit?'':'sec')+'" id="editToggle" style="min-height:44px">'+(S.edit?'Done':'Edit')+'</button>':'')+'</div>'+(nav?'<div class="row" style="justify-content:flex-end;margin-bottom:8px"><div class="seg"><button data-tv="week" class="'+(mo?'':'on')+'">Week</button><button data-tv="month" class="'+(mo?'on':'')+'">Month</button></div></div>':'')+(S.edit?'<div class="banner"><span>Editing. Tap a day to change it, a crew start time to change it, or a name to manage that person. You can edit: <b>'+esc(eds.join(', '))+'</b>.</span></div>':'')+weekNav(mo?MONL[isoParts(S.monthStart).m-1]+' '+isoParts(S.monthStart).y:rangeLabel(S.weekStart),nav);
-  h+='<div class="tablewrap"><table class="grid'+(mo?' mo':'')+'"><thead><tr><th class="name">Name</th>'+days.map(function(d){return '<th class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+'">'+DOWS[dowOf(d)]+'<span class="dn">'+isoParts(d).d+'</span></th>';}).join('')+'</tr></thead><tbody id="tbody"></tbody></table></div><div class="small muted" style="margin-top:8px">'+(S.edit?'':(mo?'Swipe sideways to see the whole month. ':'')+'Tap a name to see their full schedule.')+'</div>'+legendHtml();
+  h+='<div class="tablewrap"><table class="grid'+(mo?' mo':'')+'"><thead><tr><th class="name">Name</th>'+days.map(function(d){return '<th class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+'">'+DOWS[dowOf(d)]+'<span class="dn">'+isoParts(d).d+'</span>'+(notesFor(d).length?'<span class="nd" title="Has notes">●</span>':'')+'</th>';}).join('')+'</tr></thead><tbody id="tbody"></tbody></table></div><div class="small muted" style="margin-top:8px">'+(S.edit?'':(mo?'Swipe sideways to see the whole month. ':'')+'Tap a name to see their full schedule.')+'</div>'+legendHtml();
   v.innerHTML=h;
   function body(){
     var q=normKey(S.q),rows='',any=false;
@@ -1255,6 +1302,11 @@ function viewTeam(v){
       rows+='<tr class="deptrow"><td colspan="'+(days.length+1)+'"><span class="dl">'+esc(dp)+'<i>'+ppl.length+' people</i></span></td></tr>';
       var ce=S.edit&&canDept(dp);
       if(ce||days.some(function(d){return crewStart(dp,d);}))rows+='<tr class="startrow"><td class="name" style="cursor:default;font-weight:600;color:var(--mute)">Crew start</td>'+days.map(function(d){var c=crewStart(dp,d);return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(ce?' ed':'')+'"'+(ce?' data-s="'+esc(dp)+'|'+d+'"':'')+'>'+(c?'<span class="st" style="margin:0">'+esc(c)+'</span>':(ce?'<span class="muted">+</span>':''))+'</td>';}).join('')+'</tr>';
+      var tl=canTally(dp)&&!q;
+      if(tl){
+        rows+='<tr class="tallyrow"><td class="name" style="cursor:default;font-weight:700;color:var(--mute)">Crew</td>'+days.map(function(d){var t2=dayTally(dp,d);return '<td class="'+(d===t?'today':'')+'" data-day="'+d+'" style="cursor:pointer;font-weight:700">'+t2.crew+'</td>';}).join('')+'</tr>';
+        rows+='<tr class="tallyrow"><td class="name" style="cursor:default;font-weight:700;color:var(--mute)">A · B · C</td>'+days.map(function(d){var t2=dayTally(dp,d);return '<td class="'+(d===t?'today':'')+'" data-day="'+d+'" style="cursor:pointer;font-size:11px;'+(t2.flag?'color:var(--bad,#c33);font-weight:800;background:rgba(200,50,50,.10)':'')+'">'+(t2.hasW?t2.a+'·'+t2.b+'·'+t2.c:'')+'</td>';}).join('')+'</tr>';
+      }
       ppl.forEach(function(p){
         rows+='<tr class="'+(p.key===S.user.key?'me':'')+'"><td class="name" '+(ce?'data-m="'+esc(p.key)+'|'+esc(dp)+'"':'data-p="'+esc(p.key)+'"')+'>'+esc(p.name)+'</td>'+days.map(function(d){var tx=cellText(p.key,dp,d);return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(ce?' ed':(S.edit?' edoff':''))+'"'+(ce?' data-c="'+esc(p.key)+'|'+esc(dp)+'|'+d+'"':'')+'>'+(tx?chip(tx):'<span class="muted">–</span>')+'</td>';}).join('')+'</tr>';
       });
@@ -1271,7 +1323,9 @@ function viewTeam(v){
     var c=e.target.closest('[data-c]');if(c){var q=c.getAttribute('data-c'),i2=q.lastIndexOf('|');editCell(q.slice(0,i2),q.slice(i2+1),function(){viewTeam(v);});return;}
     var st=e.target.closest('[data-s]');if(st){var q2=st.getAttribute('data-s'),j=q2.lastIndexOf('|');editStart(q2.slice(0,j),q2.slice(j+1),function(){viewTeam(v);});return;}
     var mm=e.target.closest('[data-m]');if(mm){var q3=mm.getAttribute('data-m'),j3=q3.indexOf('|');openCrewEdit(q3.slice(0,j3),q3.slice(j3+1),function(){viewTeam(v);});return;}
+    var dd=e.target.closest('[data-day]');if(dd){openDayInfo(dd.getAttribute('data-day'));return;}
     var td=e.target.closest('[data-p]');if(td)openPerson(td.getAttribute('data-p'));};
+  var thead=v.querySelector('thead');if(thead)thead.onclick=function(e){var th=e.target.closest('th');if(!th||th.classList.contains('name'))return;var i=[].indexOf.call(th.parentNode.children,th)-1;if(i>=0&&days[i])openDayInfo(days[i]);};
   bindNav(v,function(){viewTeam(v);});
 }
 function legendHtml(){
@@ -1320,6 +1374,7 @@ function viewToday(v){
   var h='<div class="weeknav"><button data-d="-1">‹</button><div class="t">'+(d===t?'Today · ':'')+fmtDay(d)+'</div><button data-d="1">›</button>'+(d!==t?'<button data-d="0" style="font-size:12px;padding:0 10px">Today</button>':'')+'</div>';
   h+='<div class="filters">'+['All'].concat(ix.depts).map(function(x){return '<button data-dept="'+esc(x)+'" class="'+(S.dept===x?'on':'')+'">'+esc(x)+'</button>';}).join('')+'</div>';
   var total=0;
+  var tn=notesFor(d);if(tn.length||isAnyAdmin())h+='<div class="card" style="padding:8px 12px" id="tnotes"><div class="row" style="justify-content:space-between"><b>Notes for the day</b>'+(isAnyAdmin()?'<button class="btn sec" id="tnadd" style="min-height:34px;padding:0 10px">'+(tn.length?'Edit':'Add')+'</button>':'')+'</div>'+tn.map(function(n){return '<div style="margin:6px 0;white-space:pre-wrap">'+esc(n.text)+'<div class="small muted">'+esc(n.by)+'</div></div>';}).join('')+'</div>';
   ix.depts.forEach(function(dp){
     if(S.dept!=='All'&&S.dept!==dp)return;
     var ppl=deptList(ix,dp),on=[],off=[];
@@ -1330,13 +1385,14 @@ function viewToday(v){
       (off.length?'<details><summary>'+off.length+' off, away or not scheduled</summary>'+off.map(function(o){return '<div class="who'+(o.p.key===S.user.key?' me':'')+'" data-p="'+esc(o.p.key)+'"><span class="nm muted" style="font-weight:600">'+esc(o.p.name)+'</span>'+(o.tx?chip(o.tx):'')+'</div>';}).join('')+'</details>':'<div class="small muted" style="padding:6px 2px 2px">No one is off, away or not scheduled.</div>')+'</div>';
   });
   v.innerHTML=h;
-  v.querySelectorAll('[data-d]').forEach(function(b){b.onclick=function(){var n=+b.getAttribute('data-d');S.dayIso=n===0?t:addDays(S.dayIso,n);viewToday(v);};});
+  var tna=v.querySelector('#tnadd');if(tna)tna.onclick=function(){openDayInfo(d);};
+  v.querySelectorAll('button[data-d]').forEach(function(b){b.onclick=function(){var n=+b.getAttribute('data-d');S.dayIso=n===0?t:addDays(S.dayIso,n);viewToday(v);};});
   v.querySelectorAll('[data-dept]').forEach(function(b){b.onclick=function(){S.dept=b.getAttribute('data-dept');viewToday(v);};});
   v.onclick=function(e){var w=e.target.closest('[data-p]');if(w)openPerson(w.getAttribute('data-p'));};
 }
 
 /* ---------- boot ---------- */
-window.__tsched={parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,openCrewList:openCrewList,deptList:deptList,importPreview:importPreview,openImportHistory:openImportHistory};
+window.__tsched={parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,openCrewList:openCrewList,renderMain:renderMain,viewTeam:viewTeam,openDayInfo:openDayInfo,deptList:deptList,importPreview:importPreview,openImportHistory:openImportHistory};
 boot();
 })();
 </script>
