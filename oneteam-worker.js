@@ -367,6 +367,22 @@ export class OneTeam {
       this.bump(b.dept, by); this.audit(by, 'Changed the crew order for ' + b.dept, { depts: [b.dept] });
       await this.save(); return { ok: true };
     }
+    if (path === '/admin/deldept') {
+      if (!this.scope(actor).all) throw new HttpError(403, 'forbidden', 'Only all-department admins can remove a department.');
+      const d = String(b.dept || ''); if (!d || d.length > 40 || !c.layers[d] && !Object.values(c.users).some((u) => (u.depts || []).includes(d))) throw bad('No such department.');
+      delete c.layers[d]; await this.state.storage.delete('L:' + d); c.dirty.delete('L:' + d);
+      delete m.deptMeta[d]; delete m.joinCodes[d]; if (m.order) delete m.order[d]; if (m.edits.starts) delete m.edits.starts[d];
+      for (const ck of Object.keys(m.edits.cells)) if (ck.slice(ck.indexOf('|') + 1) === d) delete m.edits.cells[ck];
+      for (const k of Object.keys(m.notes || {})) if (k.slice(k.indexOf('|') + 1) === d) delete m.notes[k];
+      let gone = 0;
+      for (const u of Object.values(c.users)) {
+        if (!(u.depts || []).includes(d)) { if (u.adminDepts) u.adminDepts = u.adminDepts.filter((x) => x !== d); continue; }
+        u.depts = u.depts.filter((x) => x !== d); if (u.adminDepts) u.adminDepts = u.adminDepts.filter((x) => x !== d);
+        if (!u.depts.length && !u.pin && (u.role || 'member') === 'member') { delete c.users[u.key]; gone++; } // accounts nobody ever signed in to
+      }
+      c.dirty.add('users'); this.audit(by, 'Removed the department ' + d + (gone ? ' (' + gone + ' unused accounts deleted)' : ''), { depts: [d] });
+      await this.save(); return { ok: true };
+    }
     if (path === '/admin/roster') {
       if (!this.scope(actor).all) throw new HttpError(403, 'forbidden', 'Only all-department admins can replace the crew list.');
       const src = b.depts && typeof b.depts === 'object' ? b.depts : {};
@@ -529,17 +545,20 @@ export class OneTeam {
       const nk = normKey(ren.get(u.key) || u.name);
       if ((u.depts || []).includes(dept)) ok.add(nk); else if ((u.depts || []).length) elsewhere.add(nk);
     }
-    if (!ok.size) return Object.assign({}, g, { skipped: [], seed: true, visitors: new Map() }); // a department with no crew yet is set up from its first file
+    if (!ok.size) {
+      if (elsewhere.size) throw new HttpError(400, 'bad_dept', '“' + dept + '” is not a department here yet. Add its crew with Replace crew list first, or the sheet may be using a different name for an existing department.');
+      return Object.assign({}, g, { skipped: [], seed: true, visitors: new Map() }); // the very first file sets up the app
+    }
     const real = (t) => { const x = String(t == null ? '' : t).trim(); return x !== '' && x !== '.'; };
-    const skipped = new Map(), visitors = new Map();
+    const skipped = new Map(), visitors = new Map(), skipDays = new Map();
     const entries = g.entries.filter((e) => {
       const k = normKey(e.person); if (!k) return false;
       if (ok.has(k)) return true;
       if (elsewhere.has(k)) { if (!isIso(e.k) || !real(e.text)) return false; const v = visitors.get(k) || { name: e.person, days: 0 }; v.days++; visitors.set(k, v); return true; }
-      if (!skipped.has(k)) skipped.set(k, e.person); return false;
+      if (!skipped.has(k)) skipped.set(k, e.person); if (isIso(e.k) && real(e.text)) { const sd = skipDays.get(k) || new Map(); sd.set(e.k, e.text); skipDays.set(k, sd); } return false;
     });
     for (const p of g.people) { const k = normKey(p); if (k && !ok.has(k) && !elsewhere.has(k) && !skipped.has(k)) skipped.set(k, p); }
-    return Object.assign({}, g, { people: g.people.filter((n) => ok.has(normKey(n))), entries, skipped: [...skipped.values()], visitors });
+    return Object.assign({}, g, { people: g.people.filter((n) => ok.has(normKey(n))), entries, skipped: [...skipped.values()], skipDays, visitors });
   }
   diffImport(dept, g, renames, limit) {
     g = this.crewOnly(dept, g, renames);
@@ -604,6 +623,13 @@ export class OneTeam {
       if (ro && an) for (const [k, v] of ro.days) { if (v.t === '' || v.t === mode(k)) continue; common++; if (an.days.get(k) === v.t) same++; }
       const close = nameClose(r.n, a.n), sched = common >= 3 && same / common >= 0.9;
       if (close || sched) suggestions.push({ from: r.n, to: a.n, reason: close && sched ? 'similar name and the same unusual days (leave, swaps)' : close ? 'similar name' : 'the same unusual days (leave, swaps)', strong: close && (sched || common < 5) });
+    }
+    for (const r of removed) for (const [sk, sd] of g.skipDays || []) {
+      const nm = g.skipped.find((n) => normKey(n) === sk); if (!nm) continue;
+      const ro = old.get(r.k); let common = 0, same = 0;
+      if (ro) for (const [k, v] of ro.days) { if (v.t === '' || v.t === mode(k)) continue; common++; if (sd.get(k) === v.t) same++; }
+      const close = nameClose(r.n, nm), sched = common >= 3 && same / common >= 0.9;
+      if ((close || sched) && !suggestions.some((x) => x.from === r.n && x.to === nm)) suggestions.push({ from: r.n, to: nm, reason: close && sched ? 'similar name and the same unusual days (leave, swaps)' : close ? 'similar name' : 'the same unusual days (leave, swaps)', strong: close && (sched || common < 5) });
     }
     const errors = g.dups.map((n) => 'Two rows are named “' + n + '” in ' + dept + '. Give each person their own name on the sheet (for example “' + n + ' J”) and load it again.');
     const alsoIn = [];

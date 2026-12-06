@@ -138,6 +138,7 @@ table.grid tr.tallyrow td{border-top:1px solid var(--line);font-variant-numeric:
 .month .c.sel{outline:1.5px solid var(--brand);outline-offset:-1.5px}
 .month .c .n{font-size:11px;font-weight:700;color:var(--mute);display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;border-radius:50%}
 .month .c.today .n{background:var(--brand);color:#fff}
+.month .c .mev.more{background:transparent;border-left:0;color:var(--mute);font-weight:600}
 .month .c .mev{display:block;margin-top:2px;font-size:9px;font-weight:700;line-height:1.15;padding:1px 3px;border-radius:4px;background:rgba(234,179,8,.18);color:#92400e;border-left:2px solid var(--gold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 :root[data-theme=dark] .month .c .mev{color:#fcd34d}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .month .c .mev{color:#fcd34d}}
@@ -213,9 +214,9 @@ table.grid.mo tr.deptrow td{min-width:0}
 
 .dl{position:sticky;left:10px;display:inline-block}
 .jc{font-size:26px;letter-spacing:.14em;font-weight:800}
-:root{--pc-gold:#b8860b;--pc-co:#c2410c;--pc-cp:#7c3aed;--pc-cg:#15803d;--pc-cr:#dc2626;--pc-cb:#1d4ed8;--pc-am:#b45309;--pc-mid:#15803d;--pc-pm:#7c3aed;--pc-night:#4338ca;--pc-leave:#be123c;--pc-off:#475569;--pc-h0:#0e7490;--pc-h1:#be185d;--pc-h2:#4d7c0f;--pc-h3:#c2410c;--pc-h4:#0369a1;--pc-h5:#7e22ce}
-:root[data-theme=dark]{--pc-gold:#fbbf24;--pc-co:#fdba74;--pc-cp:#c4b5fd;--pc-cg:#86efac;--pc-cr:#fca5a5;--pc-cb:#93c5fd;--seg-track:#1e293b;--seg-on:#334155;--pc-am:#fcd34d;--pc-mid:#86efac;--pc-pm:#c4b5fd;--pc-night:#a5b4fc;--pc-leave:#fda4af;--pc-off:#94a3b8;--pc-h0:#67e8f9;--pc-h1:#f9a8d4;--pc-h2:#bef264;--pc-h3:#fdba74;--pc-h4:#7dd3fc;--pc-h5:#d8b4fe}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--pc-gold:#fbbf24;--pc-co:#fdba74;--pc-cp:#c4b5fd;--pc-cg:#86efac;--pc-cr:#fca5a5;--pc-cb:#93c5fd;--seg-track:#1e293b;--seg-on:#334155;--pc-am:#fcd34d;--pc-mid:#86efac;--pc-pm:#c4b5fd;--pc-night:#a5b4fc;--pc-leave:#fda4af;--pc-off:#94a3b8;--pc-h0:#67e8f9;--pc-h1:#f9a8d4;--pc-h2:#bef264;--pc-h3:#fdba74;--pc-h4:#7dd3fc;--pc-h5:#d8b4fe}
+:root{--pc-gold:#b8860b;--pc-co:#a16207;--pc-cp:#7c3aed;--pc-cg:#15803d;--pc-cr:#dc2626;--pc-cb:#1d4ed8;--pc-am:#b45309;--pc-mid:#15803d;--pc-pm:#7c3aed;--pc-night:#4338ca;--pc-leave:#be123c;--pc-off:#475569;--pc-h0:#0e7490;--pc-h1:#be185d;--pc-h2:#4d7c0f;--pc-h3:#c2410c;--pc-h4:#0369a1;--pc-h5:#7e22ce}
+:root[data-theme=dark]{--pc-gold:#fbbf24;--pc-co:#fde047;--pc-cp:#c4b5fd;--pc-cg:#86efac;--pc-cr:#fca5a5;--pc-cb:#93c5fd;--seg-track:#1e293b;--seg-on:#334155;--pc-am:#fcd34d;--pc-mid:#86efac;--pc-pm:#c4b5fd;--pc-night:#a5b4fc;--pc-leave:#fda4af;--pc-off:#94a3b8;--pc-h0:#67e8f9;--pc-h1:#f9a8d4;--pc-h2:#bef264;--pc-h3:#fdba74;--pc-h4:#7dd3fc;--pc-h5:#d8b4fe}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--pc-gold:#fbbf24;--pc-co:#fde047;--pc-cp:#c4b5fd;--pc-cg:#86efac;--pc-cr:#fca5a5;--pc-cb:#93c5fd;--seg-track:#1e293b;--seg-on:#334155;--pc-am:#fcd34d;--pc-mid:#86efac;--pc-pm:#c4b5fd;--pc-night:#a5b4fc;--pc-leave:#fda4af;--pc-off:#94a3b8;--pc-h0:#67e8f9;--pc-h1:#f9a8d4;--pc-h2:#bef264;--pc-h3:#fdba74;--pc-h4:#7dd3fc;--pc-h5:#d8b4fe}
 :root:not([data-theme=light]) .rtag{background:#3a2c08;color:#fde047;border-color:#7a5a12}:root:not([data-theme=light]) .nav{border-top-color:var(--line)}}
 @media(max-width:460px){.rtag{display:none}}
 .dsum{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}.dsum:last-child{border-bottom:0}
@@ -304,7 +305,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
-var APP_VERSION='2026-12-06 · One Team · pick tabs and drag and drop';
+var APP_VERSION='2026-12-06 · One Team · base filter, yellow PF, clean imports';
 
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -578,9 +579,14 @@ function parseSheet(sheet,defYear){
 }
 
 /* ---------- Data model ---------- */
-var S={data:null,idx:null,user:null,tab:'me',view:'month',tview:'month',weekStart:null,monthStart:null,dept:'All',q:'',dayIso:null,pending:null};
+var S={data:null,idx:null,user:null,tab:'me',view:'month',tview:'month',weekStart:null,monthStart:null,dept:'All',q:'',dayIso:null,pending:null,evBase:(function(){try{return localStorage.getItem('tsched_evbase')||'';}catch(e){return '';}})()};
 var DEPT_NAMES={ohio:'Ohio 777'};
-function deptName(d){var m=Object.assign({},DEPT_NAMES);try{var c=window.ONETEAM_DEPT_NAMES||{};Object.keys(c).forEach(function(k){m[String(k).trim().toLowerCase()]=c[k];});}catch(e){}var t=String(d||'').trim();return m[t.toLowerCase()]||t;}
+function deptName(d){var m=Object.assign({},DEPT_NAMES);try{var c=window.ONETEAM_DEPT_NAMES||{};Object.keys(c).forEach(function(k){m[String(k).trim().toLowerCase()]=c[k];});}catch(e){}var t=String(d||'').trim();t=m[t.toLowerCase()]||t;return existingDept(t);}
+function existingDept(t){ /* the sheet says Florida, the app calls it Florida 779: use the department that already exists */
+  try{var ex=(S&&S.idx&&S.idx.depts)||[];if(!ex.length)return t;var k=normKeyC(t);if(!k)return t;
+    var hit=ex.filter(function(d){return normKeyC(d)===k;});if(hit.length)return hit[0];
+    hit=ex.filter(function(d){var dk=normKeyC(d);return dk.indexOf(k)===0||k.indexOf(dk)===0;});if(hit.length===1)return hit[0];}catch(e){}
+  return t;}
 function buildIndex(data){
   var server=!!data.server,parsed=server?[]:data.sheets.map(function(sh){return parseSheet(sh);});
   var layers=data.layers||{},ed=data.edits||{},crew=data.crew||{},adds=crew.adds||[],rem=crew.removed||[],ren=crew.renames||{};
@@ -668,7 +674,11 @@ function openDayInfo(d,depts){
 }
 function todayNotes(d,dp){var ns=notesFor(d,dp),adm=isAnyAdmin();if(!ns.length&&!adm&&!eventFor(dp,d))return '';
   return (eventFor(dp,d)?'<div class="small" style="margin:2px 0"><span class="pill">Event</span> <b>'+esc(eventFor(dp,d))+'</b></div>':'')+'<div style="margin:4px 0 8px">'+ns.map(function(n){return '<div style="margin:4px 0;padding:6px 8px;border-left:3px solid var(--gold);white-space:pre-wrap">'+esc(n.text)+'<div class="small muted">'+esc(n.by)+'</div></div>';}).join('')+'<button class="btn sec" data-tn="'+esc(dp)+'" style="min-height:32px;padding:0 10px;font-size:12px">'+(ns.length?'Edit notes':'Add a note')+'</button></div>';}
-function evDepts(u,d){var a=u.depts.slice();if(d){var hv=visAt(u.key,d);if(hv&&a.indexOf(hv)<0)a.push(hv);}if(S.user&&u.key===S.user.key&&isAnyAdmin())adminDepts().forEach(function(d){if(a.indexOf(d)<0)a.push(d);});return a;}
+function evDepts(u,d){var a=evDeptsAll(u,d);if(S.user&&u.key===S.user.key&&S.evBase&&a.indexOf(S.evBase)>=0)return [S.evBase];return a;}
+function evDeptsAll(u,d){var a=u.depts.slice();if(d){var hv=visAt(u.key,d);if(hv&&a.indexOf(hv)<0)a.push(hv);}if(S.user&&u.key===S.user.key&&isAnyAdmin())adminDepts().forEach(function(d){if(a.indexOf(d)<0)a.push(d);});return a;}
+function evFilterHtml(u){ /* admins who can see events from several bases pick which base's events to show */
+  if(!S.user||u.key!==S.user.key||!isAnyAdmin())return '';var all=evDeptsAll(u,null);if(all.length<2)return '';
+  return '<select id="evbase" aria-label="Events for" style="flex:1;min-width:0;max-width:200px;margin:0 8px;padding:6px 10px;min-height:0;font-size:13px"><option value="">Events: all bases</option>'+all.map(function(d){return '<option value="'+esc(d)+'"'+(S.evBase===d?' selected':'')+'>Events: '+esc(d)+'</option>';}).join('')+'</select>';}
 function eventLines(u,d){var ds=evDepts(u,d),h='';ds.forEach(function(dp){var e=eventFor(dp,d);if(e)h+='<div class="small" style="margin-top:4px"><span class="pill">Event</span> <b>'+esc(e)+'</b>'+(ds.length>1?' <span class="dept">'+esc(dp)+'</span>':'')+'</div>';});return h;}
 function eventFor(dept,iso){var m=S.idx.starts,k1=dept+'|e'+iso;if(m.has(k1))return m.get(k1);return m.get(dept+'|ed'+dowOf(iso))||'';}
 function mechStart(dept,iso){var m=S.idx.starts,k1=dept+'|m'+iso;if(m.has(k1))return m.get(k1);return m.get(dept+'|md'+dowOf(iso))||'';}
@@ -691,7 +701,7 @@ function visHere(dp,iso){return (S.idx.visBy&&S.idx.visBy.get(dp+'|'+iso))||[];}
 function schedDepts(u){var h=S.idx.visDepts&&S.idx.visDepts.get(u.key);return h&&h.length?u.depts.concat(h.filter(function(x){return u.depts.indexOf(x)<0;})):u.depts;}
 function deptPeople(dp,d){var a=deptList(S.idx,dp);visHere(dp,d).forEach(function(pk){var p=S.idx.people.get(pk);if(p&&a.indexOf(p)<0)a.push(p);});return a;}
 function cellText(pk,dept,iso){
-  var raw=cellRaw(pk,dept,iso),p=S.idx.people.get(pk);
+  var raw=cellRaw(pk,dept,iso),p=S.idx.people.get(pk);if(String(raw).trim()==='.')raw=''; /* a lone dot on the sheet means nothing is scheduled here */
   if(p&&p.depts.length&&p.depts.indexOf(dept)<0)return (iso.charAt(0)==='2'&&realCell(raw))?raw:''; /* a department the person only visits: dated real shifts only */
   var h=visAt(pk,iso);if(h&&h!==dept)return ''; /* while visiting elsewhere the home cell is hidden */
   return raw;}
@@ -715,7 +725,7 @@ function colorClass(t){var k=String(t||'').trim().toUpperCase().split(/[\s\/\-�
   if(k==='X')return 'cg'; /* green */
   if(k==='NS'||k==='SP'||k==='V')return 'cr'; /* red */
   if(k==='CA'||k==='FL'||k==='OH')return 'cb'; /* blue */
-  if(k==='PF')return 'co'; /* orange */
+  if(k==='PF')return 'co'; /* yellow */
   return '';}
 function chipClass(t){return colorClass(t)||shiftClass(t);}
 function isWorking(t){var c=shiftClass(t);return c!=='off'&&c!=='leave';}
@@ -1053,11 +1063,12 @@ function deptReplaceReview(sheets,fileName,allowed,sel){
     r.entries.forEach(function(e){var g=G(e.dept),k=normKey(e.person);if(!g.seen[k]){g.seen[k]=1;g.people.push(e.person);}g.entries.push({person:e.person,k:e.k,text:e.text});rng(g,e.k);});
     (r.starts||[]).forEach(function(st){var g=G(st.dept);g.starts.push(st.m?{k:st.k,text:st.text,m:1}:st.e?{k:st.k,text:st.text,e:1}:{k:st.k,text:st.text});rng(g,st.k);});
   });
+  var known=S.idx.depts||[],unknown=known.length?order.filter(function(d){return known.indexOf(d)<0;}):[];order=order.filter(function(d){return unknown.indexOf(d)<0;});
   var mine=order.filter(function(d){return !allowed||allowed.indexOf(d)>=0;}),others=order.filter(function(d){return allowed&&allowed.indexOf(d)<0;});
   var body='<div class="small muted" style="margin-bottom:8px">File: '+esc(fileName)+'</div>';
   if(tabs.length>1)body+='<div class="card" id="tabpick"><div class="row" style="justify-content:space-between;margin-bottom:4px"><b>Tabs to load</b><span><button class="btn sec" data-tall style="padding:4px 10px;min-height:0">All</button> <button class="btn sec" data-tnone style="padding:4px 10px;min-height:0">None</button></span></div><div class="small muted" style="margin-bottom:6px">Only dates on the ticked tabs are replaced. Untick the months you are not loading.</div>'+tabs.map(function(sh){var m=sh._r.meta;return '<label class="row" style="gap:8px;margin:5px 0"><input type="checkbox" data-tb="'+esc(sh.name)+'"'+(sel[sh.name]?' checked':'')+' style="width:auto;min-height:0"><span><b>'+esc(sh.name)+'</b> <span class="muted small">'+(m.min?esc(fmtShort(m.min))+' – '+esc(fmtShort(m.max)):(m.weekly?'weekly pattern':''))+' · '+m.people+' people</span></span></label>';}).join('')+'</div>';
   if(!mine.length)body+='<div class="banner"><span>No '+(allowed?'data for '+(allowed.length>1?'any of your departments':'your department')+' (<b>'+esc(allowed.join(', '))+'</b>)':'schedule data')+' was found in this file. Departments found: '+esc(order.join(', ')||'none')+'.</span></div>';
-  else body+='<div class="small muted" style="margin-bottom:6px">Only the departments ticked below are replaced.'+(others.length?' Other departments in the file ('+esc(others.join(', '))+') are ignored.':'')+'</div>'+mine.map(function(d){var g=found[d];return '<label class="card row" style="gap:10px;align-items:flex-start"><input type="checkbox" data-r="'+esc(d)+'" checked style="width:auto;min-height:0;margin-top:3px"><div><b>'+esc(d)+'</b><div class="small muted">'+g.people.length+' people · '+(g.min?fmtShort(g.min)+' – '+fmtShort(g.max):(g.weekly?'weekly pattern':'no dates'))+' · crew start on '+g.starts.length+' days</div></div></label>';}).join('')+'<div class="small muted" style="margin:6px 0">Days in this date range are replaced for each ticked department, including manual edits in that range. Days outside the range are kept. The crew list becomes the people in the file. PINs are not changed.</div>';
+  else body+='<div class="small muted" style="margin-bottom:6px">Only the departments ticked below are replaced.'+(others.length?' Other departments in the file ('+esc(others.join(', '))+') are ignored.':'')+(unknown.length?' Not departments here, so skipped: <b>'+esc(unknown.join(', '))+'</b>. Add a department with Replace crew list first.':'')+'</div>'+mine.map(function(d){var g=found[d];return '<label class="card row" style="gap:10px;align-items:flex-start"><input type="checkbox" data-r="'+esc(d)+'" checked style="width:auto;min-height:0;margin-top:3px"><div><b>'+esc(d)+'</b><div class="small muted">'+g.people.length+' people · '+(g.min?fmtShort(g.min)+' – '+fmtShort(g.max):(g.weekly?'weekly pattern':'no dates'))+' · crew start on '+g.starts.length+' days</div></div></label>';}).join('')+'<div class="small muted" style="margin:6px 0">Days in this date range are replaced for each ticked department, including manual edits in that range. Days outside the range are kept. The crew list becomes the people in the file. PINs are not changed.</div>';
   body+=fileCheckHtml(sheets)+(mine.length?'<button class="btn block" id="rgo">Replace</button>':'');
   sheetModal('Replace department schedule',body,function(root,close){
     root.querySelectorAll('[data-tb]').forEach(function(cb){cb.onchange=function(){sel[cb.getAttribute('data-tb')]=cb.checked;close();deptReplaceReview(sheets,fileName,allowed,sel);};});
@@ -1164,7 +1175,7 @@ function openAdminPanel(){
   var h='<div class="card"><div class="small" style="color:var(--brand);font-weight:700;margin-bottom:6px">'+esc(roleLabel(S.me))+'</div><h2>Schedule</h2><div class="small muted" style="margin-bottom:8px">'+(mine.length?mine.map(function(d){var l=L[d];return esc(d)+': '+(l&&l.loadedAt?'updated '+new Date(l.loadedAt).toLocaleDateString()+(l.by?' by '+esc(l.by):''):'no schedule loaded');}).join('<br>'):'')+'</div>'+
     '<button class="btn block" id="adept">Replace '+(G?'department schedules':'my department’s schedule')+'</button><button class="btn sec block" id="ahist" style="margin-top:8px">Import history &amp; undo</button><div class="small muted" style="margin:4px 0 0">Pick the full crew schedule file. Only '+(G?'the departments you tick':'<b>'+esc(mine.join(', '))+'</b>')+' change; every other department is left alone.</div></div>'+
     '<div class="card"><h2>Crew</h2><div class="small muted" style="margin-bottom:8px">Add, rename or remove crew members and set their PINs.</div><button class="btn sec block" id="acrew">Crew members</button>'+(G?'<button class="btn sec block" id="aroster" style="margin-top:8px">Replace crew list</button>':'')+(G?'<div class="small muted" style="margin:12px 0 6px"><b>Joining by name:</b> '+(S.data.openJoin?'On. Anyone can find their name and join with the department join code.':'Off. People can only join from an invite link you send.')+'</div><button class="btn sec block" id="aoj">'+(S.data.openJoin?'Turn off (invite links only)':'Turn on')+'</button>':'')+'<button class="btn sec block" id="ajoin" style="margin-top:8px">Join codes</button>'+(G?'<button class="btn sec block" id="aroles" style="margin-top:8px">Administrators</button>':'')+'</div>'+
-    (G&&S.idx.depts.length>1?'<div class="card"><h2>Departments</h2><div class="small muted" style="margin-bottom:8px">Remove a department you no longer use, such as an old copy of the same crew. This deletes its schedule, start times and join code. People keep their accounts and PINs.</div>'+S.idx.depts.map(function(d){return '<div class="row" style="justify-content:space-between;margin:4px 0"><b>'+esc(d)+'</b><button class="btn sec" data-deldept="'+esc(d)+'">Remove</button></div>';}).join('')+'</div>':'')+
+    (G&&S.idx.depts.length>1?'<div class="card"><h2>Departments</h2><div class="small muted" style="margin-bottom:8px">Remove a department you no longer use, such as an old copy of the same crew. This deletes its schedule, start times and join code. People stay on their other departments; accounts nobody has signed in to are deleted with it.</div>'+S.idx.depts.map(function(d){return '<div class="row" style="justify-content:space-between;margin:4px 0"><b>'+esc(d)+'</b><button class="btn sec" data-deldept="'+esc(d)+'">Remove</button></div>';}).join('')+'</div>':'')+
     (G?'<div class="card"><h2>Shift codes</h2><div id="codesBox">'+codesEditorHtml(collectCodes(S.data),S.data.codes||{})+'</div><button class="btn sec block" id="savecodes" style="margin-top:8px">Save codes</button></div>':'')+
     '<div class="card"><h2>Recent changes</h2><button class="btn sec block" id="aupd" style="margin-bottom:8px">See all updates</button>'+(log.length?log.map(function(l){return '<div class="small" style="margin:4px 0"><b>'+esc(l.by)+'</b> · '+esc(l.what)+'<div class="muted" style="font-size:11px">'+new Date(l.t).toLocaleString()+'</div></div>';}).join(''):'<div class="small muted">Nothing yet.</div>')+'</div>'+
     '<div class="card"><h2>Security</h2><div class="row"><button class="btn sec" id="achpin" style="flex:1">Change my PIN</button><button class="btn sec" id="alock" style="flex:1">Lock admin tools</button></div></div>';
@@ -1302,10 +1313,11 @@ function viewMe(v){
   if(nx){html+='<div class="card next"><div class="nl"><div class="small lbl"><i></i>Next shift</div><div class="big">'+(nx.i===0?'Today':nx.i===1?'Tomorrow':fmtDay(nx.iso))+'</div>'+heroPills(u,nx)+'</div>'+upcoming(u,nx)+'</div>';}
   else html+='<div class="card"><b>No upcoming shifts</b><div class="muted small">Nothing is scheduled for you from today onward in this file.</div></div>';
   var datedMode=!(ix.weekly&&!ix.mixed);
-  html+='<div class="row" style="justify-content:space-between;margin-bottom:6px"><div class="locbadge"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 00-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1112 6.5a2.5 2.5 0 010 5z"/></svg>'+esc(u.depts.join(' · '))+'</div>'+(datedMode?'<div class="seg" data-pos="'+(S.view==='month'?1:0)+'"><button data-v="week" class="'+(S.view==='week'?'on':'')+'">Week</button><button data-v="month" class="'+(S.view==='month'?'on':'')+'">Month</button></div>':'')+'</div>';
+  html+='<div class="row" style="justify-content:space-between;margin-bottom:6px"><div class="locbadge"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 00-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1112 6.5a2.5 2.5 0 010 5z"/></svg>'+esc(u.depts.join(' · '))+'</div>'+evFilterHtml(u)+(datedMode?'<div class="seg" data-pos="'+(S.view==='month'?1:0)+'"><button data-v="week" class="'+(S.view==='week'?'on':'')+'">Week</button><button data-v="month" class="'+(S.view==='month'?'on':'')+'">Month</button></div>':'')+'</div>';
   html+='<div class="card">'+(datedMode&&S.view==='month'?monthHtml(u):weekHtml(u,datedMode))+'</div>';
   v.innerHTML=html;
   bindNav(v,function(){renderMain();});
+  var evb=v.querySelector('#evbase');if(evb)evb.onchange=function(){S.evBase=evb.value;try{localStorage.setItem('tsched_evbase',S.evBase);}catch(e){}renderMain();};
   v.querySelectorAll('[data-v]').forEach(function(b){b.onclick=function(){var nv=b.getAttribute('data-v');if(nv===S.view)return;S.view=nv;if(S.view==='month')S.monthStart=S.monthStart||(S.weekStart.slice(0,8)+'01');b.parentNode.setAttribute('data-pos',nv==='month'?1:0);setTimeout(renderMain,170);};});
   v.querySelectorAll('[data-d]').forEach(function(el){el.onclick=function(){openDay(u,el.getAttribute('data-d'),el);};});
   var fb=v.querySelector('#feedbn');if(fb)fb.onclick=function(){S.tab='updates';renderMain();window.scrollTo(0,0);};
@@ -1369,7 +1381,7 @@ function monthHtml(u){
   for(var i=0;i<42;i++){
     var d=addDays(first,i),dp=isoParts(d);if(i>=35&&dp.m!==p.m)break;
     var out=dp.m!==p.m,txs=schedDepts(u).map(function(x){return {dp:x,tx:cellText(u.key,x,d)};}).filter(function(x){return x.tx;}).sort(function(a,b){return (isOff(a.tx)?1:0)-(isOff(b.tx)?1:0);});
-    h+='<div class="c'+(out?' out':'')+(d===t?' today':'')+'" data-d="'+d+'"><div class="n">'+dp.d+'</div>'+((anyNotes(d,evDepts(u,d))||evDepts(u,d).some(function(x){return eventFor(x,d);}))?'<span class="nd">●</span>':'')+txs.slice(0,2).map(function(x){var cs=startFor(x.dp,d,x.tx);return '<span class="chip '+chipClass(x.tx)+' '+overWork(u.key,d,x.tx)+'"><span class="cc">'+esc(shortTime(x.tx))+'</span>'+(cs?'<span class="ct">'+esc(cs)+'</span>':'')+'</span>';}).join('')+evDepts(u).map(function(x){var e=eventFor(x,d);return e?'<span class="mev" title="'+esc(e)+'">'+esc(e)+'</span>':'';}).join('')+'</div>';
+    h+='<div class="c'+(out?' out':'')+(d===t?' today':'')+'" data-d="'+d+'"><div class="n">'+dp.d+'</div>'+((anyNotes(d,evDepts(u,d))||evDepts(u,d).some(function(x){return eventFor(x,d);}))?'<span class="nd">●</span>':'')+txs.slice(0,2).map(function(x){var cs=startFor(x.dp,d,x.tx);return '<span class="chip '+chipClass(x.tx)+' '+overWork(u.key,d,x.tx)+'"><span class="cc">'+esc(shortTime(x.tx))+'</span>'+(cs?'<span class="ct">'+esc(cs)+'</span>':'')+'</span>';}).join('')+(function(){var es=evDepts(u,d).map(function(x){return {dp:x,e:eventFor(x,d)};}).filter(function(x){return x.e;});return es.slice(0,2).map(function(x){return '<span class="mev" title="'+esc(x.e+(es.length>1?' ('+x.dp+')':''))+'">'+esc(x.e)+'</span>';}).join('')+(es.length>2?'<span class="mev more">+'+(es.length-2)+' more</span>':'');})()+'</div>';
   }
   return h+'</div>';
 }
