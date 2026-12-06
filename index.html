@@ -123,7 +123,12 @@ table.grid th.today,table.grid td.today{background:var(--today)}
 table.grid td.name,table.grid th.name{position:sticky;left:0;background:var(--card);z-index:1;text-align:left;min-width:112px;max-width:140px;font-weight:700;border-right:1px solid var(--line);cursor:pointer}
 table.grid thead th.name{z-index:3}
 table.grid tr.me td.name{background:var(--me);color:var(--brand)}
-table.grid tr.deptrow td{background:var(--bg);text-align:left;font-weight:800;font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;position:sticky;left:0}
+table.grid tr.deptrow td{background:linear-gradient(90deg,#0f172a,var(--brand));text-align:left;font-weight:800;font-size:13px;color:#fff;text-transform:uppercase;letter-spacing:.06em;position:sticky;left:0;padding:10px 12px;border-bottom:0}
+table.grid tr.deptrow .dl{display:inline-flex;align-items:center;gap:10px}
+table.grid tr.deptrow .dl i{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.02em;background:rgba(255,255,255,.18);border-radius:999px;padding:2px 9px;text-transform:none}
+table.grid tr.deptgap td{height:22px;padding:0;background:var(--bg);border-bottom:0;border-top:0}
+table.grid tr.deptrow + tr.startrow td{border-top:0}
+table.grid tr.deptlast td{border-bottom:2px solid var(--brand)}
 table.grid .chip{font-size:11.5px;padding:2px 6px}
 table.grid thead th .dn{display:block;font-size:15px;color:var(--ink);font-weight:800}
 .nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);border-top:1px solid #e2e8f0;display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:30}
@@ -1167,8 +1172,9 @@ function viewTeam(v){
     ix.depts.forEach(function(dp){
       if(S.dept!=='All'&&S.dept!==dp)return;
       var ppl=ix.list.filter(function(p){return p.depts.indexOf(dp)>=0&&(!q||normKey(p.name).indexOf(q)>=0);});
-      if(!ppl.length)return;any=true;
-      rows+='<tr class="deptrow"><td colspan="'+(days.length+1)+'"><span class="dl">'+esc(dp)+' · '+ppl.length+'</span></td></tr>';
+      if(!ppl.length)return;any=(any||0)+1;
+      if(any>1)rows+='<tr class="deptgap"><td colspan="'+(days.length+1)+'"></td></tr>';
+      rows+='<tr class="deptrow"><td colspan="'+(days.length+1)+'"><span class="dl">'+esc(dp)+'<i>'+ppl.length+' people</i></span></td></tr>';
       var ce=S.edit&&canDept(dp);
       if(ce||days.some(function(d){return crewStart(dp,d);}))rows+='<tr class="startrow"><td class="name" style="cursor:default;font-weight:600;color:var(--mute)">Crew start</td>'+days.map(function(d){var c=crewStart(dp,d);return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(ce?' ed':'')+'"'+(ce?' data-s="'+esc(dp)+'|'+d+'"':'')+'>'+(c?'<span class="st" style="margin:0">'+esc(c)+'</span>':(ce?'<span class="muted">+</span>':''))+'</td>';}).join('')+'</tr>';
       ppl.forEach(function(p){
