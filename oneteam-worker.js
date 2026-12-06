@@ -107,7 +107,10 @@ export class OneTeam {
     for (const d of m.layerNames || []) layers[d] = (await s.get('L:' + d)) || { entries: [], starts: [], ranges: [], weekly: false };
     m.deptMeta = m.deptMeta || {}; m.history = m.history || [];
     const feed = (await s.get('F')) || [];
-    this.cache = { meta: m, users, layers, feed, dirty: new Set() };
+    const dirty = new Set(), self = this, origAdd = dirty.add.bind(dirty);
+    this.lvEpoch = rand(4); this.lv = new Map(); // a new epoch after every restart, so a client never trusts a layer version from before it
+    dirty.add = (k) => { if (typeof k === 'string' && k.startsWith('L:')) { const d = k.slice(2); self.lv.set(d, (self.lv.get(d) || 0) + 1); } return origAdd(k); };
+    this.cache = { meta: m, users, layers, feed, dirty };
     this.seedOwner();
     return this.cache;
   }
@@ -211,7 +214,8 @@ export class OneTeam {
   meOf(user, sess) {
     return { key: user.key, name: user.name, depts: user.depts || [], role: user.role || 'member', adminDepts: user.adminDepts || [], mustChange: !!user.mustChange, unlockUntil: sess ? (sess.unlockUntil || 0) : 0 };
   }
-  stateFor(user, sess, since) {
+  layerVer(d) { return this.lvEpoch + '.' + (this.lv.get(d) || 0); }
+  stateFor(user, sess, since, lvParam) {
     const c = this.cache, m = c.meta;
     if (since && +since === m.rev) return { unchanged: true, rev: m.rev, me: this.meOf(user, sess) };
     const sc = this.scope(user);
@@ -219,7 +223,10 @@ export class OneTeam {
     const joinCodes = {};
     if (sc) for (const d of Object.keys(m.joinCodes || {})) if (sc.all || sc.depts.includes(d)) joinCodes[d] = m.joinCodes[d];
     const hist = sc ? m.history.filter((h) => sc.all || sc.depts.includes(h.dept)).slice(0, 80) : [];
-    return { rev: m.rev, me: this.meOf(user, sess), users, layers: c.layers, edits: m.edits, codes: m.codes || {}, audit: m.audit.slice(0, 150), joinCodes, hist, openJoin: !!m.openJoin, order: m.order || {}, notes: m.notes || {} };
+    let have = null; if (lvParam) { try { have = JSON.parse(lvParam); } catch (e) { have = null; } if (!have || typeof have !== 'object') have = null; }
+    const layerVers = {}, layers = {}; // the layers are most of the payload, so a client that already has a department's current version is not sent it again
+    for (const d of Object.keys(c.layers)) { layerVers[d] = this.layerVer(d); if (!have || have[d] !== layerVers[d]) layers[d] = c.layers[d]; }
+    return { rev: m.rev, me: this.meOf(user, sess), users, layers, layerVers, edits: m.edits, codes: m.codes || {}, audit: m.audit.slice(0, 150), joinCodes, hist, openJoin: !!m.openJoin, order: m.order || {}, notes: m.notes || {} };
   }
 
   /* ---- routes ---- */
@@ -269,7 +276,7 @@ export class OneTeam {
     // everything below needs a session
     const { id, sess, user } = await this.session(request);
     if (method === 'POST' && path === '/auth/logout') { await this.state.storage.delete(id); return { ok: true }; }
-    if (method === 'GET' && path === '/state') return this.stateFor(user, sess, url.searchParams.get('since'));
+    if (method === 'GET' && path === '/state') return this.stateFor(user, sess, url.searchParams.get('since'), url.searchParams.get('lv'));
     if (method === 'GET' && path === '/feed') { const cut = Date.now() - FEED_DAYS * 86400000; return { items: c.feed.filter((f) => f.pk === user.key && f.t > cut).slice(0, 200).map((f) => ({ t: f.t, dept: f.dept, k: f.k, o: f.o, n: f.n, by: f.by })) }; }
     if (method === 'POST' && path === '/auth/unlock') {
       if (!this.scope(user)) throw new HttpError(403, 'forbidden', 'Admins only.');

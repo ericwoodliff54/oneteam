@@ -804,17 +804,33 @@ async function api(path,body,opt){
   if(!res.ok){var err={status:res.status,code:j.error||'error',message:j.message||'Something went wrong.'};if(res.status===401&&err.code==='signed_out'&&tok)signedOut(true);throw err;}
   return j;
 }
-function signedOut(silent){store.del(KEY_TOK);S.me=null;S.data=null;S.idx=null;S.user=null;S.rev=0;S.edit=false;if(!silent)return;if(silent===true){toast('You were signed out. Please sign in again.');render();}}
+function signedOut(silent){store.del(KEY_TOK);cacheDel();S.layerVers=null;S.me=null;S.data=null;S.idx=null;S.user=null;S.rev=0;S.edit=false;if(!silent)return;if(silent===true){toast('You were signed out. Please sign in again.');render();}}
 function isUnlocked(){return !!(S.me&&S.me.unlockUntil>Date.now());}
 function applyState(st){
   S.me=st.me;
   if(st.unchanged)return false;
-  S.rev=st.rev;S.data={server:true,users:st.users,layers:st.layers,edits:st.edits,codes:st.codes,audit:st.audit,joinCodes:st.joinCodes||{},hist:st.hist||[],openJoin:!!st.openJoin,order:st.order||{},notes:st.notes||{}};
+  var L=st.layers||{},miss=false;
+  if(st.layerVers){var prev=(S.data&&S.data.layers)||{};L={};Object.keys(st.layerVers).forEach(function(d){var x=(st.layers&&st.layers[d])||prev[d];if(x)L[d]=x;else miss=true;});}
+  if(miss){S.needFull=true;S.layerVers=null;return false;}
+  S.layerVers=st.layerVers||null;S.cacheObj=Object.assign({},st,{layers:L,layerVers:st.layerVers||null});
+  S.rev=st.rev;S.data={server:true,users:st.users,layers:L,edits:st.edits,codes:st.codes,audit:st.audit,joinCodes:st.joinCodes||{},hist:st.hist||[],openJoin:!!st.openJoin,order:st.order||{},notes:st.notes||{}};
   S.idx=buildIndex(S.data);
   var p=S.idx.people.get(S.me.key);S.user=p||{key:S.me.key,name:S.me.name,depts:[]};
   return true;
 }
-async function refresh(force){var st=await api('/state'+(force||!S.rev?'':'?since='+S.rev));var changed=applyState(st);if(changed&&!st.unchanged)store.set(KEY_CACHE,st);return changed;}
+/* the layers are most of the payload: send the versions we already hold, and the server sends back only departments that changed */
+async function refresh(force){
+  var q=[];if(!force&&S.rev)q.push('since='+S.rev);if(S.layerVers&&S.data)q.push('lv='+encodeURIComponent(JSON.stringify(S.layerVers)));
+  var st=await api('/state'+(q.length?'?'+q.join('&'):''));var changed=applyState(st);
+  if(S.needFull){S.needFull=false;S.layerVers=null;S.rev=0;return refresh(true);}
+  if(changed&&!st.unchanged&&S.cacheObj)cacheSet(S.cacheObj);return changed;
+}
+/* offline copy lives in IndexedDB (far more room than localStorage), with localStorage as a fallback */
+var idbP=null;
+function idbOpen(){if(idbP)return idbP;idbP=new Promise(function(res,rej){try{var r=indexedDB.open('oneteam',1);r.onupgradeneeded=function(){r.result.createObjectStore('kv');};r.onsuccess=function(){res(r.result);};r.onerror=function(){rej(r.error);};}catch(e){rej(e);}});return idbP;}
+async function cacheGet(){try{var db=await idbOpen();var v=await new Promise(function(res,rej){var q=db.transaction('kv').objectStore('kv').get(KEY_CACHE);q.onsuccess=function(){res(q.result);};q.onerror=function(){rej(q.error);};});if(v)return v;}catch(e){}return store.get(KEY_CACHE,null);}
+async function cacheSet(v){try{var db=await idbOpen();await new Promise(function(res,rej){var t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,KEY_CACHE);t.oncomplete=res;t.onerror=function(){rej(t.error);};});try{localStorage.removeItem(KEY_CACHE);}catch(e){}return;}catch(e){}store.set(KEY_CACHE,v);}
+function cacheDel(){try{idbOpen().then(function(db){db.transaction('kv','readwrite').objectStore('kv').delete(KEY_CACHE);}).catch(function(){});}catch(e){}try{localStorage.removeItem(KEY_CACHE);}catch(e){}}
 function promptUnlock(){
   return new Promise(function(res){var done=false;
     sheetModal('Unlock admin tools','<p class="muted small" style="margin:0 0 8px">Enter your PIN to use admin tools. They lock again after 15 minutes without use.</p><input type="password" inputmode="numeric" maxlength="8" id="upin" autocomplete="current-password"><div id="uerr" class="small" style="color:var(--danger);min-height:20px;margin:6px 0"></div><button class="btn block" id="ugo">Unlock</button>',function(root,close){
@@ -847,9 +863,11 @@ function render(){
 async function boot(){
   if(!apiBase())return render();
   if(!store.get(KEY_TOK,null))return render();
-  try{await refresh(true);}
+  var c=await cacheGet(),ck=c&&c.me&&c.me.key;
+  if(c){try{applyState(c);}catch(x){S.data=null;S.layerVers=null;S.rev=0;}}
+  try{await refresh(true);if(ck&&S.me&&S.me.key!==ck){S.layerVers=null;S.data=null;S.rev=0;await refresh(true);}} /* a different person signed in on this device: start clean */
   catch(e){
-    if(e&&e.code==='network'){var c=store.get(KEY_CACHE,null);if(c){try{applyState(c);S.offline=true;}catch(x){}}}
+    if(e&&e.code==='network'){if(S.data)S.offline=true;}
   }
   render();startPolling();
 }
@@ -978,7 +996,7 @@ function openChangePin(){
       try{await api('/auth/pin',{oldPin:o,newPin:a});toast('PIN changed.');close();}catch(e){toast(e.message);}};
   });
 }
-async function signOut(){try{await api('/auth/logout',{});}catch(e){}store.del(KEY_TOK);S.me=null;S.data=null;S.idx=null;S.user=null;S.rev=0;S.edit=false;S.tab='me';render();}
+async function signOut(){try{await api('/auth/logout',{});}catch(e){}store.del(KEY_TOK);cacheDel();S.layerVers=null;S.me=null;S.data=null;S.idx=null;S.user=null;S.rev=0;S.edit=false;S.tab='me';render();}
 
 /* ---------- Admin ---------- */
 function allCodeChoices(){var o={},l=[];Object.keys(DEFAULT_CODES).concat(Object.keys((S.data&&S.data.codes)||{})).concat(collectCodes(S.data).map(function(c){return c.code;})).forEach(function(k){if(!o[k]){o[k]=1;l.push(k);}});return l.slice(0,16);}
