@@ -218,7 +218,7 @@ export class OneTeam {
     const joinCodes = {};
     if (sc) for (const d of Object.keys(m.joinCodes || {})) if (sc.all || sc.depts.includes(d)) joinCodes[d] = m.joinCodes[d];
     const hist = sc ? m.history.filter((h) => sc.all || sc.depts.includes(h.dept)).slice(0, 80) : [];
-    return { rev: m.rev, me: this.meOf(user, sess), users, layers: c.layers, edits: m.edits, codes: m.codes || {}, audit: m.audit.slice(0, 150), joinCodes, hist, openJoin: !!m.openJoin };
+    return { rev: m.rev, me: this.meOf(user, sess), users, layers: c.layers, edits: m.edits, codes: m.codes || {}, audit: m.audit.slice(0, 150), joinCodes, hist, openJoin: !!m.openJoin, order: m.order || {} };
   }
 
   /* ---- routes ---- */
@@ -343,6 +343,13 @@ export class OneTeam {
       const rec = await this.state.storage.get('H:' + h.id);
       return { ok: true, entry: h, changes: rec ? rec.changes : [], renames: rec ? rec.renames : [] };
     }
+    if (path === '/admin/order') {
+      deptCheck(b.dept);
+      const ks = Array.isArray(b.keys) ? b.keys.filter((k) => typeof k === 'string' && c.users[k] && (c.users[k].depts || []).includes(b.dept)) : [];
+      m.order = m.order || {}; m.order[b.dept] = [...new Set(ks)].slice(0, 500);
+      this.bump(b.dept, by); this.audit(by, 'Changed the crew order for ' + b.dept, { depts: [b.dept] });
+      await this.save(); return { ok: true };
+    }
     if (path === '/admin/roster') {
       if (!this.scope(actor).all) throw new HttpError(403, 'forbidden', 'Only all-department admins can replace the crew list.');
       const src = b.depts && typeof b.depts === 'object' ? b.depts : {};
@@ -369,7 +376,7 @@ export class OneTeam {
       if (b.dryRun) return { ok: true, plan };
       const snapUsers = JSON.parse(JSON.stringify(c.users)), snapLayers = {};
       for (const d of Object.keys(c.layers)) snapLayers[d] = JSON.parse(JSON.stringify(c.layers[d]));
-      const snapMem = { cells: JSON.parse(JSON.stringify(m.edits.cells)), starts: JSON.parse(JSON.stringify(m.edits.starts)) };
+      const snapOrder = JSON.parse(JSON.stringify(m.order || {})); const snapMem = { cells: JSON.parse(JSON.stringify(m.edits.cells)), starts: JSON.parse(JSON.stringify(m.edits.starts)) };
       const gone = new Set(); const dropFrom = {}; // dept -> Set(label keys no longer there)
       for (const u of Object.values(c.users)) for (const d of u.depts || []) { const w = want.get(normKey(u.name)); if (!w || !w.depts.includes(d)) (dropFrom[d] = dropFrom[d] || new Set()).add(normKey(u.name)); }
       for (const u of remove) { gone.add(u.key); await this.invalidateSessions(u.key); delete c.users[u.key]; }
@@ -386,10 +393,11 @@ export class OneTeam {
         L.starts = (L.starts || []).filter((e) => !dr.has(normKey(e.person || '')));
         c.dirty.add('L:' + d);
       }
+      m.order = m.order || {}; { const lmo = this.lmap(); for (const d of dn) m.order[d] = [...new Set(src[d].map((n) => lmo.get(normKey(String(n)))).filter(Boolean))]; }
       for (const d of dn) if (!m.joinCodes[d]) m.joinCodes[d] = String(100000 + Math.floor(Math.random() * 900000));
       for (const d of Object.keys(c.layers)) this.bump(d, by);
       const id = Date.now().toString(36) + rand(3);
-      await this.saveHistory({ id, dept: 'All departments', t: Date.now(), by, kind: 'roster', file: 'Crew list replaced', summary: { changed: 0, added: add.length, removed: remove.length, renamed: 0, starts: 0 } }, { id, dept: 'All departments', roster: { users: snapUsers, layers: snapLayers, edits: snapMem, joinCodes: JSON.parse(JSON.stringify(m.joinCodes)) }, changes: [], renames: [] });
+      await this.saveHistory({ id, dept: 'All departments', t: Date.now(), by, kind: 'roster', file: 'Crew list replaced', summary: { changed: 0, added: add.length, removed: remove.length, renamed: 0, starts: 0 } }, { id, dept: 'All departments', roster: { users: snapUsers, layers: snapLayers, order: snapOrder, edits: snapMem, joinCodes: JSON.parse(JSON.stringify(m.joinCodes)) }, changes: [], renames: [] });
       this.audit(by, 'Replaced the crew list: ' + keep.length + ' kept, ' + add.length + ' added, ' + remove.length + ' removed; ' + adminList.length + ' administrators', {});
       c.dirty.add('users'); await this.save(); return { ok: true, plan };
     }
@@ -403,11 +411,12 @@ export class OneTeam {
         for (const k of Object.keys(c.users)) delete c.users[k];
         Object.assign(c.users, rr.roster.users);
         for (const d of Object.keys(rr.roster.layers)) { c.layers[d] = rr.roster.layers[d]; c.dirty.add('L:' + d); this.bump(d, by); }
+        const curOrder = JSON.parse(JSON.stringify(m.order || {})); m.order = rr.roster.order || {};
         m.edits.cells = rr.roster.edits.cells; m.edits.starts = rr.roster.edits.starts;
         const sess = await this.state.storage.list({ prefix: 'S:' });
         for (const [k, v] of sess) if (!c.users[v.key]) await this.state.storage.delete(k);
         const nid = Date.now().toString(36) + rand(3);
-        await this.saveHistory({ id: nid, dept: 'All departments', t: Date.now(), by, kind: 'rollback', file: 'Undo of crew list change', summary: { changed: 0, added: 0, removed: 0, renamed: 0, starts: 0 } }, { id: nid, dept: 'All departments', roster: { users: cur, layers: rr.roster.layers, edits: rr.roster.edits, joinCodes: rr.roster.joinCodes }, changes: [], renames: [] });
+        await this.saveHistory({ id: nid, dept: 'All departments', t: Date.now(), by, kind: 'rollback', file: 'Undo of crew list change', summary: { changed: 0, added: 0, removed: 0, renamed: 0, starts: 0 } }, { id: nid, dept: 'All departments', roster: { users: cur, layers: rr.roster.layers, order: curOrder, edits: rr.roster.edits, joinCodes: rr.roster.joinCodes }, changes: [], renames: [] });
         this.audit(by, 'Undid the crew list replacement', {});
         c.dirty.add('users'); await this.save(); return { ok: true };
       }
@@ -655,6 +664,7 @@ export class OneTeam {
         let key = lm.get(lk), u = key && c.users[key];
         if (!u) { u = this.newUser(nm); key = u.key; lm.set(lk, key); }
         if (!u.depts.includes(d)) u.depts.push(d);
+        (m.order = m.order || {})[d] = (m.order[d] || []).concat(m.order[d] && m.order[d].includes(key) ? [] : [key]);
       }
     }
     if (!m.joinCodes[d]) m.joinCodes[d] = String(100000 + Math.floor(Math.random() * 900000));

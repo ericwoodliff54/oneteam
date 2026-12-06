@@ -281,7 +281,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
-var APP_VERSION='2026-12-06 · One Team · crew changes by admins only';
+var APP_VERSION='2026-12-06 · One Team · crew order';
 
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -585,6 +585,7 @@ function buildIndex(data){
   var list=Array.from(people.values()).sort(function(a,b){return a.name.localeCompare(b.name);});
   return {parsed:parsed,people:people,list:list,cells:cells,starts:starts,min:min,max:max,weekly:weekly&&!dated,mixed:weekly&&dated,depts:depts};
 }
+function deptList(ix,d){var o=(S.data&&S.data.order&&S.data.order[d])||[],pos={};o.forEach(function(k,i){pos[k]=i;});return ix.list.filter(function(p){return p.depts.indexOf(d)>=0;}).sort(function(a,b){var x=pos[a.key],y=pos[b.key];x=x==null?1e6:x;y=y==null?1e6:y;return x-y||a.name.localeCompare(b.name);});}
 function crewStart(dept,iso){var m=S.idx.starts,k1=dept+'|'+iso;if(m.has(k1))return m.get(k1);return m.get(dept+'|d'+dowOf(iso))||'';}
 /* ---------- Theme + updates ---------- */
 var KEY_THEME='tsched_theme_v1',KEY_SEEN='tsched_seen_v1';
@@ -642,7 +643,7 @@ function isUnlocked(){return !!(S.me&&S.me.unlockUntil>Date.now());}
 function applyState(st){
   S.me=st.me;
   if(st.unchanged)return false;
-  S.rev=st.rev;S.data={server:true,users:st.users,layers:st.layers,edits:st.edits,codes:st.codes,audit:st.audit,joinCodes:st.joinCodes||{},hist:st.hist||[],openJoin:!!st.openJoin};
+  S.rev=st.rev;S.data={server:true,users:st.users,layers:st.layers,edits:st.edits,codes:st.codes,audit:st.audit,joinCodes:st.joinCodes||{},hist:st.hist||[],openJoin:!!st.openJoin,order:st.order||{}};
   S.idx=buildIndex(S.data);
   var p=S.idx.people.get(S.me.key);S.user=p||{key:S.me.key,name:S.me.name,depts:[]};
   return true;
@@ -871,13 +872,14 @@ function openCrewList(){
   sheetModal('Crew members','<div class="row" style="margin-bottom:8px"><input type="search" id="cq" placeholder="Search" style="flex:1"><button class="btn" id="cadd">Add</button></div><div id="clist"></div>',function(root,close){
     function draw(){
       var q=normKey(root.querySelector('#cq').value),h='';
-      ds.forEach(function(d){var ppl=S.idx.list.filter(function(p){return p.depts.indexOf(d)>=0&&(!q||normKey(p.name).indexOf(q)>=0);});if(!ppl.length)return;
-        h+='<div class="small muted" style="margin:10px 0 4px;font-weight:700">'+esc(d)+' · '+ppl.length+'</div>'+ppl.map(function(p){var r=userRec(p.key);return '<button class="btn sec block" style="text-align:left;margin-top:4px;display:flex;justify-content:space-between" data-k="'+esc(p.key)+'|'+esc(d)+'"><span>'+esc(p.name)+'</span><span class="small muted">'+(r.role&&r.role!=='member'?(r.role==='deptadmin'?'dept admin':r.role)+' · ':'')+(r.hasPin?'joined':'not joined')+'</span></button>';}).join('');});
+      ds.forEach(function(d){var ppl=deptList(S.idx,d).filter(function(p){return !q||normKey(p.name).indexOf(q)>=0;});if(!ppl.length)return;
+        h+='<div class="small muted" style="margin:10px 0 4px;font-weight:700">'+esc(d)+' · '+ppl.length+(q?'':' · use the arrows to set the order shown on the calendars')+'</div>'+ppl.map(function(p,i){var r=userRec(p.key);return '<div class="row" style="gap:4px;margin-top:4px;align-items:stretch"><button class="btn sec" style="text-align:left;flex:1;display:flex;justify-content:space-between" data-k="'+esc(p.key)+'|'+esc(d)+'"><span>'+esc(p.name)+'</span><span class="small muted">'+(r.role&&r.role!=='member'?(r.role==='deptadmin'?'dept admin':r.role)+' · ':'')+(r.hasPin?'joined':'not joined')+'</span></button>'+(q?'':'<button class="btn sec" style="width:40px;padding:0" aria-label="Move up" data-mv="'+esc(p.key)+'|'+esc(d)+'|-1"'+(i===0?' disabled':'')+'>▲</button><button class="btn sec" style="width:40px;padding:0" aria-label="Move down" data-mv="'+esc(p.key)+'|'+esc(d)+'|1"'+(i===ppl.length-1?' disabled':'')+'>▼</button>')+'</div>';}).join('');});
       root.querySelector('#clist').innerHTML=h||'<div class="muted" style="padding:14px">No one found.</div>';
     }
     draw();root.querySelector('#cq').oninput=draw;
     root.querySelector('#cadd').onclick=function(){openAddCrew(draw);};
-    root.querySelector('#clist').onclick=function(e){var b=e.target.closest('[data-k]');if(!b)return;var v=b.getAttribute('data-k'),i=v.indexOf('|');openCrewEdit(v.slice(0,i),v.slice(i+1),draw);};
+    root.querySelector('#clist').onclick=async function(e){var mv=e.target.closest('[data-mv]');if(mv){var a=mv.getAttribute('data-mv').split('|'),d=a[1],dir=+a[2],ks=deptList(S.idx,d).map(function(p){return p.key;}),i=ks.indexOf(a[0]),j=i+dir;if(i<0||j<0||j>=ks.length)return;var t=ks[i];ks[i]=ks[j];ks[j]=t;S.data.order=S.data.order||{};S.data.order[d]=ks;draw();try{await adminApi('/admin/order',{dept:d,keys:ks});}catch(er){toast(er.message||'Could not save the order.');}return;}
+      var b=e.target.closest('[data-k]');if(!b)return;var v=b.getAttribute('data-k'),i=v.indexOf('|');openCrewEdit(v.slice(0,i),v.slice(i+1),draw);};
   },function(){if(S.user&&S.tab==='team')viewTeam(document.getElementById('view'));});
 }
 /* Administrators */
@@ -1197,7 +1199,7 @@ function openDay(u,d,el){
   u.depts.map(function(dp){var tx=cellText(u.key,dp,d),cs=tx&&isWorking(tx)?crewStart(dp,d):'';return '<div class="dsum">'+chip(tx,'Off')+(codeLabel(tx)?'<span class="dept">'+esc(codeLabel(tx))+'</span>':'')+(cs?'<span class="st">Crew start '+esc(cs)+'</span>':'')+'<span class="locbadge" style="margin-left:auto">'+esc(dp)+'</span></div>';}).join('')+'</div>';
   u.depts.forEach(function(dp){
     var on=[],off=0;
-    S.idx.list.forEach(function(p){if(p.depts.indexOf(dp)<0)return;var tx=cellText(p.key,dp,d);if(tx&&isWorking(tx))on.push({p:p,tx:tx});else if(tx)off++;});
+    deptList(S.idx,dp).forEach(function(p){var tx=cellText(p.key,dp,d);if(tx&&isWorking(tx))on.push({p:p,tx:tx});else if(tx)off++;});
     body+='<div class="card"><h2>'+esc(dp)+' · '+on.length+' working'+(off?' <span class="muted small" style="font-weight:600">· '+off+' off</span>':'')+'</h2>'+(on.length?on.map(function(x){return '<div class="ppl'+(x.p.key===u.key?' me':'')+'"><b>'+esc(x.p.name)+'</b>'+chip(x.tx)+'</div>';}).join(''):'<div class="muted small">No one is scheduled.</div>')+'</div>';
   });
   body+='<button class="btn sec block" id="dfull">See full crew schedule</button>';
@@ -1247,7 +1249,7 @@ function viewTeam(v){
     var q=normKey(S.q),rows='',any=false;
     ix.depts.forEach(function(dp){
       if(S.dept!=='All'&&S.dept!==dp)return;
-      var ppl=ix.list.filter(function(p){return p.depts.indexOf(dp)>=0&&(!q||normKey(p.name).indexOf(q)>=0);});
+      var ppl=deptList(ix,dp).filter(function(p){return !q||normKey(p.name).indexOf(q)>=0;});
       if(!ppl.length)return;any=(any||0)+1;
       if(any>1)rows+='<tr class="deptgap"><td colspan="'+(days.length+1)+'"></td></tr>';
       rows+='<tr class="deptrow"><td colspan="'+(days.length+1)+'"><span class="dl">'+esc(dp)+'<i>'+ppl.length+' people</i></span></td></tr>';
@@ -1320,7 +1322,7 @@ function viewToday(v){
   var total=0;
   ix.depts.forEach(function(dp){
     if(S.dept!=='All'&&S.dept!==dp)return;
-    var ppl=ix.list.filter(function(p){return p.depts.indexOf(dp)>=0;}),on=[],off=[];
+    var ppl=deptList(ix,dp),on=[],off=[];
     ppl.forEach(function(p){var tx=cellText(p.key,dp,d);if(tx&&isWorking(tx))on.push({p:p,tx:tx});else off.push({p:p,tx:tx});});
     on.sort(function(a,b){return a.tx.localeCompare(b.tx,undefined,{numeric:true})||a.p.name.localeCompare(b.p.name);});
     total+=on.length;
@@ -1334,7 +1336,7 @@ function viewToday(v){
 }
 
 /* ---------- boot ---------- */
-window.__tsched={parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,importPreview:importPreview,openImportHistory:openImportHistory};
+window.__tsched={parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,openCrewList:openCrewList,deptList:deptList,importPreview:importPreview,openImportHistory:openImportHistory};
 boot();
 })();
 </script>
