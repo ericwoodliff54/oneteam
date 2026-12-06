@@ -158,6 +158,51 @@ table.grid.mo tr.deptrow td{min-width:0}
 .dsum{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}.dsum:last-child{border-bottom:0}
 .dsum .st{margin-left:0}
 .ppl{display:flex;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid var(--line)}.ppl:last-child{border-bottom:0}.ppl b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ppl.me b{color:var(--brand)}
+
+/* ---------- Desktop layout (sidebar + wide grids) ---------- */
+@media(min-width:960px){
+  #app:has(.nav){max-width:none;padding:0 32px 40px 252px}
+  #app:has(.nav) header.top,#app:has(.nav) #view{max-width:1240px;margin-left:auto;margin-right:auto}
+  header.top{padding:18px 0 12px;z-index:40}
+  header.top h1{font-size:22px}
+  header.top .logo{position:fixed;left:22px;top:18px;height:44px;z-index:41}
+  :root[data-theme=dark] header.top .logo{padding:3px 6px}
+  .nav{left:0;top:0;bottom:0;right:auto;width:224px;display:block;padding:92px 12px 20px;border-top:0;border-right:1px solid var(--line);background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .nav::before{content:'OneTeam';position:absolute;left:78px;top:26px;font-weight:800;font-size:19px;letter-spacing:-.02em;color:var(--brand)}
+  .nav .in{flex-direction:column;gap:4px;max-width:none}
+  .nav button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;padding:12px 14px;border-radius:12px;font-size:14px;width:100%}
+  .nav button:hover{background:var(--me)}
+  .nav button.on{background:var(--me)}
+  .nav button::before{top:50%;left:0;width:3px;height:22px;border-radius:0 3px 3px 0;transform:translateY(-50%) scaleY(0)}
+  .nav button.on::before{transform:translateY(-50%) scaleY(1)}
+  .nav .dot{position:static;margin-left:auto}
+  .toast{bottom:28px}
+  .card.next{display:flex;align-items:center;gap:28px;padding:18px 24px}
+  .card.next .big{font-size:28px;margin:0}
+  .month{gap:8px}
+  .month .c{min-height:104px;padding:8px;border-radius:12px;transition:box-shadow .15s}
+  .month .c:hover{box-shadow:0 4px 14px rgba(15,23,42,.1)}
+  .month .h{font-size:12px;padding:6px 0}
+  .month .c .n{font-size:13px;min-width:26px;height:26px}
+  .month .c .chip{font-size:12.5px;padding:4px 6px 4px 9px;margin-top:5px;border-radius:7px;letter-spacing:0}
+  .month .c .mst{font-size:12px;margin-top:3px}
+  .card:has(>.day){display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;padding:18px}
+  .card:has(>.day) .weeknav{grid-column:1/-1}
+  .day,.day:last-child{flex-direction:column;align-items:flex-start;gap:8px;padding:12px;border:1px solid var(--line);border-radius:14px;min-height:150px;transition:box-shadow .15s}
+  .day:hover{box-shadow:0 4px 14px rgba(15,23,42,.1)}
+  .day.today{padding:12px;box-shadow:inset 0 0 0 1.5px var(--gold)}
+  .day .dt{width:auto;display:flex;align-items:baseline;gap:8px;text-align:left}
+  .day .dt .n{font-size:22px}
+  .day.today .dt .n{width:36px;height:36px}
+  .tablewrap{max-height:calc(100vh - 250px)}
+  table.grid th,table.grid td{padding:8px 8px;font-size:13px}
+  table.grid td.name,table.grid th.name{min-width:160px;max-width:200px}
+  table.grid:not(.mo){table-layout:fixed}table.grid:not(.mo) th.name{width:190px}
+  table.grid.mo th,table.grid.mo td{min-width:48px}
+  table.grid.mo td.name,table.grid.mo th.name{min-width:150px;max-width:150px}
+  .sheet{max-width:560px}
+}
+@media(min-width:1500px){#app:has(.nav){padding-right:48px}#app:has(.nav) header.top,#app:has(.nav) #view{max-width:1360px}}
 </style>
 </head>
 <body>
@@ -193,7 +238,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
-var APP_VERSION='2026-12-06 · One Team · new brand look';
+var APP_VERSION='2026-12-06 · One Team · desktop layout';
 
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
