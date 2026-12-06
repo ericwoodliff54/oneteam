@@ -735,7 +735,7 @@ function shiftClass(t){
   if(m&&/\d\s*[-–]\s*\d|[ap]m?\b/i.test(t)){var h=+m[1];if(m[3]){h=h%12+(m[3].toLowerCase()==='p'?12:0);}else if(h>=1&&h<=6)h+=12;
     if(h>=20||h<5)return 'night';if(h>=14)return 'pm';if(h>=11)return 'mid';return 'am';}
   if(/morn|open|\bam\b/i.test(t))return 'am';if(/\bmid|\bday\b/i.test(t))return 'mid';if(/eve|close|\bpm\b/i.test(t))return 'pm';
-  var s2=0;for(var i=0;i<t.length;i++)s2+=t.charCodeAt(i);return 'h'+(s2%6);
+  var bt=t.toUpperCase().split(/[\s\/\-–—:(,]+/)[0]||t;var s2=0;for(var i=0;i<bt.length;i++)s2+=bt.charCodeAt(i);return 'h'+(s2%6);
 }
 function colorClass(t){var k=String(t||'').trim().toUpperCase().split(/[\s\/\-–—:(,]+/)[0];
   if(k==='A'||k==='B'||k==='C')return 'cp'; /* purple */
