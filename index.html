@@ -62,7 +62,7 @@ label.f{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:10
 .people-list .d{color:var(--mute);font-size:12px;margin-left:auto;text-align:right}
 .chip{--pc:var(--pc-off);display:inline-block;padding:2px 9px;border-radius:8px;font-weight:700;font-size:12.5px;line-height:1.35;background:var(--c-off);background:color-mix(in srgb,var(--pc) 12%,transparent);color:var(--pc);border:1px solid color-mix(in srgb,var(--pc) 28%,transparent);max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .chip.am{--pc:var(--pc-am)}.chip.mid{--pc:var(--pc-mid)}.chip.pm{--pc:var(--pc-pm)}.chip.night{--pc:var(--pc-night)}.chip.leave{--pc:var(--pc-leave)}.chip.off{--pc:var(--pc-off);font-weight:600}
-.chip.cp{--pc:var(--pc-cp)}.chip.cg{--pc:var(--pc-cg)}.chip.cr{--pc:var(--pc-cr)}.chip.cb{--pc:var(--pc-cb)}
+.chip.cp{--pc:var(--pc-cp)}.chip.ot{--pc:var(--pc-gold);box-shadow:0 0 0 2px var(--pc-gold)}.chip.cg{--pc:var(--pc-cg)}.chip.cr{--pc:var(--pc-cr)}.chip.cb{--pc:var(--pc-cb)}
 .chip.h0{--pc:var(--pc-h0)}.chip.h1{--pc:var(--pc-h1)}.chip.h2{--pc:var(--pc-h2)}.chip.h3{--pc:var(--pc-h3)}.chip.h4{--pc:var(--pc-h4)}.chip.h5{--pc:var(--pc-h5)}
 .next{background:linear-gradient(135deg,#0f172a 0%,#1d4ed8 100%);color:#fff;border:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 6px 18px rgba(15,23,42,.18);position:relative;overflow:hidden}
 .next .cstart{display:inline-flex;align-items:baseline;gap:8px;margin-left:12px}.next .cstart small{font-size:13px;opacity:.85}.next .cstart b{font-size:28px;font-weight:800;letter-spacing:.02em;font-variant-numeric:tabular-nums;color:var(--gold-l)}
@@ -193,9 +193,9 @@ table.grid.mo tr.deptrow td{min-width:0}
 
 .dl{position:sticky;left:10px;display:inline-block}
 .jc{font-size:26px;letter-spacing:.14em;font-weight:800}
-:root{--pc-cp:#7c3aed;--pc-cg:#15803d;--pc-cr:#dc2626;--pc-cb:#1d4ed8;--pc-am:#b45309;--pc-mid:#15803d;--pc-pm:#7c3aed;--pc-night:#4338ca;--pc-leave:#be123c;--pc-off:#475569;--pc-h0:#0e7490;--pc-h1:#be185d;--pc-h2:#4d7c0f;--pc-h3:#c2410c;--pc-h4:#0369a1;--pc-h5:#7e22ce}
-:root[data-theme=dark]{--pc-cp:#c4b5fd;--pc-cg:#86efac;--pc-cr:#fca5a5;--pc-cb:#93c5fd;--seg-track:#1e293b;--seg-on:#334155;--pc-am:#fcd34d;--pc-mid:#86efac;--pc-pm:#c4b5fd;--pc-night:#a5b4fc;--pc-leave:#fda4af;--pc-off:#94a3b8;--pc-h0:#67e8f9;--pc-h1:#f9a8d4;--pc-h2:#bef264;--pc-h3:#fdba74;--pc-h4:#7dd3fc;--pc-h5:#d8b4fe}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--pc-cp:#c4b5fd;--pc-cg:#86efac;--pc-cr:#fca5a5;--pc-cb:#93c5fd;--seg-track:#1e293b;--seg-on:#334155;--pc-am:#fcd34d;--pc-mid:#86efac;--pc-pm:#c4b5fd;--pc-night:#a5b4fc;--pc-leave:#fda4af;--pc-off:#94a3b8;--pc-h0:#67e8f9;--pc-h1:#f9a8d4;--pc-h2:#bef264;--pc-h3:#fdba74;--pc-h4:#7dd3fc;--pc-h5:#d8b4fe}
+:root{--pc-gold:#b8860b;--pc-cp:#7c3aed;--pc-cg:#15803d;--pc-cr:#dc2626;--pc-cb:#1d4ed8;--pc-am:#b45309;--pc-mid:#15803d;--pc-pm:#7c3aed;--pc-night:#4338ca;--pc-leave:#be123c;--pc-off:#475569;--pc-h0:#0e7490;--pc-h1:#be185d;--pc-h2:#4d7c0f;--pc-h3:#c2410c;--pc-h4:#0369a1;--pc-h5:#7e22ce}
+:root[data-theme=dark]{--pc-gold:#fbbf24;--pc-cp:#c4b5fd;--pc-cg:#86efac;--pc-cr:#fca5a5;--pc-cb:#93c5fd;--seg-track:#1e293b;--seg-on:#334155;--pc-am:#fcd34d;--pc-mid:#86efac;--pc-pm:#c4b5fd;--pc-night:#a5b4fc;--pc-leave:#fda4af;--pc-off:#94a3b8;--pc-h0:#67e8f9;--pc-h1:#f9a8d4;--pc-h2:#bef264;--pc-h3:#fdba74;--pc-h4:#7dd3fc;--pc-h5:#d8b4fe}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--pc-gold:#fbbf24;--pc-cp:#c4b5fd;--pc-cg:#86efac;--pc-cr:#fca5a5;--pc-cb:#93c5fd;--seg-track:#1e293b;--seg-on:#334155;--pc-am:#fcd34d;--pc-mid:#86efac;--pc-pm:#c4b5fd;--pc-night:#a5b4fc;--pc-leave:#fda4af;--pc-off:#94a3b8;--pc-h0:#67e8f9;--pc-h1:#f9a8d4;--pc-h2:#bef264;--pc-h3:#fdba74;--pc-h4:#7dd3fc;--pc-h5:#d8b4fe}
 :root:not([data-theme=light]) .rtag{background:#3a2c08;color:#fde047;border-color:#7a5a12}:root:not([data-theme=light]) .nav{border-top-color:var(--line)}}
 @media(max-width:460px){.rtag{display:none}}
 :root[data-theme=dark] header.top .logo{background:#f8fafc;border-radius:9px;padding:2px 4px}
@@ -286,7 +286,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
-var APP_VERSION='2026-12-06 · One Team · one A, B, C per day';
+var APP_VERSION='2026-12-06 · One Team · gold overtime days';
 
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -668,7 +668,11 @@ function chipClass(t){return colorClass(t)||shiftClass(t);}
 function isWorking(t){var c=shiftClass(t);return c!=='off'&&c!=='leave';}
 function codeLabel(t){var i=codeInfo(t);return i&&i.label?i.label:'';}
 function shortTime(t){return String(t).replace(/(\d{1,2}):00\s*([AaPp])\.?[Mm]\.?/g,function(_,h,a){return h+a.toLowerCase();}).replace(/(\d{1,2}:\d{2})\s*([AaPp])\.?[Mm]\.?/g,function(_,h,a){return h+a.toLowerCase();}).replace(/\s*[-–—]\s*/g,'-');}
-function chip(t,dflt){var txt=String(t||'').trim();var cls=shiftClass(txt),lb=codeLabel(txt);return '<span class="chip '+chipClass(txt)+'"'+(lb?' title="'+esc(lb)+'"':'')+'>'+esc(cls==='off'&&!txt?(dflt||'Off'):shortTime(txt))+'</span>';}
+function overWork(pk,d,tx){ // 6th and 7th worked day inside a Sunday to Saturday week
+  if(!tx||!isWorking(tx)||String(d).charAt(0)!=='2')return '';var p=S.idx.people.get(pk);if(!p)return '';var s0=addDays(d,-dowOf(d)),n=0;
+  for(var i=0;i<7;i++){var day=addDays(s0,i),w=p.depts.some(function(dp){var t=cellText(pk,dp,day);return t&&isWorking(t);});if(w)n++;if(day===d)return n>=6?'ot':'';}
+  return '';}
+function chip(t,dflt,x){var txt=String(t||'').trim();var cls=shiftClass(txt),lb=codeLabel(txt);return '<span class="chip '+chipClass(txt)+(x?' '+x:'')+'"'+(lb?' title="'+esc(lb)+'"':'')+'>'+esc(cls==='off'&&!txt?(dflt||'Off'):shortTime(txt))+'</span>';}
 function isOff(t){return shiftClass(t)==='off';}
 
 /* ---------- Server connection ---------- */
@@ -1241,11 +1245,11 @@ function openDay(u,d,el){
   document.querySelectorAll('.sel').forEach(function(x){x.classList.remove('sel');});
   if(el)el.classList.add('sel');
   var body=(d===todayIso()?'<div class="small" style="margin:-4px 0 6px"><span class="pill">Today</span></div>':'')+'<div class="card" style="padding:6px 12px">'+
-  u.depts.map(function(dp){var tx=cellText(u.key,dp,d),cs=tx&&isWorking(tx)?crewStart(dp,d):'';return '<div class="dsum">'+chip(tx,'Off')+(codeLabel(tx)?'<span class="dept">'+esc(codeLabel(tx))+'</span>':'')+(cs?'<span class="st">Crew start '+esc(cs)+'</span>':'')+'<span class="locbadge" style="margin-left:auto">'+esc(dp)+'</span></div>';}).join('')+'</div>';
+  u.depts.map(function(dp){var tx=cellText(u.key,dp,d),cs=tx&&isWorking(tx)?crewStart(dp,d):'';return '<div class="dsum">'+chip(tx,'Off',overWork(u.key,d,tx))+(codeLabel(tx)?'<span class="dept">'+esc(codeLabel(tx))+'</span>':'')+(cs?'<span class="st">Crew start '+esc(cs)+'</span>':'')+'<span class="locbadge" style="margin-left:auto">'+esc(dp)+'</span></div>';}).join('')+'</div>';
   u.depts.forEach(function(dp){
     var on=[],off=0;
     deptList(S.idx,dp).forEach(function(p){var tx=cellText(p.key,dp,d);if(tx&&isWorking(tx))on.push({p:p,tx:tx});else if(tx)off++;});
-    body+='<div class="card"><h2>'+esc(dp)+' · '+on.length+' working'+(off?' <span class="muted small" style="font-weight:600">· '+off+' off</span>':'')+'</h2>'+(on.length?on.map(function(x){return '<div class="ppl'+(x.p.key===u.key?' me':'')+'"><b>'+esc(x.p.name)+'</b>'+chip(x.tx)+'</div>';}).join(''):'<div class="muted small">No one is scheduled.</div>')+'</div>';
+    body+='<div class="card"><h2>'+esc(dp)+' · '+on.length+' working'+(off?' <span class="muted small" style="font-weight:600">· '+off+' off</span>':'')+'</h2>'+(on.length?on.map(function(x){return '<div class="ppl'+(x.p.key===u.key?' me':'')+'"><b>'+esc(x.p.name)+'</b>'+chip(x.tx,null,overWork(x.p.key,d,x.tx))+'</div>';}).join(''):'<div class="muted small">No one is scheduled.</div>')+'</div>';
   });
   var tds=u.depts.filter(canTally);if(tds.length)body+='<div class="card"><h2>Crew count</h2>'+tds.map(function(dp){return tallyHtml(dp,d);}).join('')+'</div>';
   body+='<div id="dnotes"></div><button class="btn sec block" id="dfull">See full crew schedule</button>';
@@ -1268,7 +1272,7 @@ function weekHtml(u,nav){
   days.forEach(function(d){
     var p=isoParts(d),shown=u.depts.map(function(dp){return {dp:dp,tx:cellText(u.key,dp,d)};});
     var working=shown.filter(function(s){return s.tx&&isWorking(s.tx);}),list=working.length?working:[shown.find(function(s){return s.tx&&!isOff(s.tx);})||shown.find(function(s){return s.tx;})||{dp:u.depts[0],tx:''}];
-    h+='<div class="day'+(d===t?' today':'')+'" data-d="'+d+'"><div class="dt"><div class="w">'+DOWS[dowOf(d)]+'</div><div class="n">'+p.d+'</div>'+(notesFor(d).length?'<span class="nd">●</span>':'')+'</div><div class="shifts">'+list.map(function(s){return '<div>'+chip(s.tx,'Off')+(codeLabel(s.tx)?'<span class="dept">'+esc(codeLabel(s.tx))+'</span>':'')+(s.tx&&isWorking(s.tx)&&crewStart(s.dp,d)?'<span class="st">Crew start '+esc(crewStart(s.dp,d))+'</span>':'')+(u.depts.length>1&&s.tx&&!isOff(s.tx)?'<span class="dept">'+esc(s.dp)+'</span>':'')+'</div>';}).join('')+'</div></div>';
+    h+='<div class="day'+(d===t?' today':'')+'" data-d="'+d+'"><div class="dt"><div class="w">'+DOWS[dowOf(d)]+'</div><div class="n">'+p.d+'</div>'+(notesFor(d).length?'<span class="nd">●</span>':'')+'</div><div class="shifts">'+list.map(function(s){return '<div>'+chip(s.tx,'Off',overWork(u.key,d,s.tx))+(codeLabel(s.tx)?'<span class="dept">'+esc(codeLabel(s.tx))+'</span>':'')+(s.tx&&isWorking(s.tx)&&crewStart(s.dp,d)?'<span class="st">Crew start '+esc(crewStart(s.dp,d))+'</span>':'')+(u.depts.length>1&&s.tx&&!isOff(s.tx)?'<span class="dept">'+esc(s.dp)+'</span>':'')+'</div>';}).join('')+'</div></div>';
   });
   return h;
 }
@@ -1278,7 +1282,7 @@ function monthHtml(u){
   for(var i=0;i<42;i++){
     var d=addDays(first,i),dp=isoParts(d);if(i>=35&&dp.m!==p.m)break;
     var out=dp.m!==p.m,txs=u.depts.map(function(x){return {dp:x,tx:cellText(u.key,x,d)};}).filter(function(x){return x.tx;}).sort(function(a,b){return (isOff(a.tx)?1:0)-(isOff(b.tx)?1:0);});
-    h+='<div class="c'+(out?' out':'')+(d===t?' today':'')+'" data-d="'+d+'"><div class="n">'+dp.d+'</div>'+(notesFor(d).length?'<span class="nd">●</span>':'')+txs.slice(0,2).map(function(x){var cs=isWorking(x.tx)?crewStart(x.dp,d):'';return '<span class="chip '+chipClass(x.tx)+'"><span class="cc">'+esc(shortTime(x.tx))+'</span>'+(cs?'<span class="ct">'+esc(cs)+'</span>':'')+'</span>';}).join('')+'</div>';
+    h+='<div class="c'+(out?' out':'')+(d===t?' today':'')+'" data-d="'+d+'"><div class="n">'+dp.d+'</div>'+(notesFor(d).length?'<span class="nd">●</span>':'')+txs.slice(0,2).map(function(x){var cs=isWorking(x.tx)?crewStart(x.dp,d):'';return '<span class="chip '+chipClass(x.tx)+' '+overWork(u.key,d,x.tx)+'"><span class="cc">'+esc(shortTime(x.tx))+'</span>'+(cs?'<span class="ct">'+esc(cs)+'</span>':'')+'</span>';}).join('')+'</div>';
   }
   return h+'</div>';
 }
@@ -1308,7 +1312,7 @@ function viewTeam(v){
         rows+='<tr class="tallyrow"><td class="name" style="cursor:default;font-weight:700;color:var(--mute)">A · B · C</td>'+days.map(function(d){var t2=dayTally(dp,d);return '<td class="'+(d===t?'today':'')+'" data-day="'+d+'" style="cursor:pointer;font-size:11px;'+(t2.flag?'color:var(--bad,#c33);font-weight:800;background:rgba(200,50,50,.10)':'')+'">'+(t2.hasW?t2.a+'·'+t2.b+'·'+t2.c:'')+'</td>';}).join('')+'</tr>';
       }
       ppl.forEach(function(p){
-        rows+='<tr class="'+(p.key===S.user.key?'me':'')+'"><td class="name" '+(ce?'data-m="'+esc(p.key)+'|'+esc(dp)+'"':'data-p="'+esc(p.key)+'"')+'>'+esc(p.name)+'</td>'+days.map(function(d){var tx=cellText(p.key,dp,d);return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(ce?' ed':(S.edit?' edoff':''))+'"'+(ce?' data-c="'+esc(p.key)+'|'+esc(dp)+'|'+d+'"':'')+'>'+(tx?chip(tx):'<span class="muted">–</span>')+'</td>';}).join('')+'</tr>';
+        rows+='<tr class="'+(p.key===S.user.key?'me':'')+'"><td class="name" '+(ce?'data-m="'+esc(p.key)+'|'+esc(dp)+'"':'data-p="'+esc(p.key)+'"')+'>'+esc(p.name)+'</td>'+days.map(function(d){var tx=cellText(p.key,dp,d);return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(ce?' ed':(S.edit?' edoff':''))+'"'+(ce?' data-c="'+esc(p.key)+'|'+esc(dp)+'|'+d+'"':'')+'>'+(tx?chip(tx,null,overWork(p.key,d,tx)):'<span class="muted">–</span>')+'</td>';}).join('')+'</tr>';
       });
     });
     document.getElementById('tbody').innerHTML=rows||'<tr><td colspan="'+(days.length+1)+'" class="muted" style="padding:20px">No one matches.</td></tr>';
@@ -1329,8 +1333,10 @@ function viewTeam(v){
   bindNav(v,function(){viewTeam(v);});
 }
 function legendHtml(){
-  var m=(S.data&&S.data.codes)||{},keys=Object.keys(m).filter(function(k){return m[k].label;});if(!keys.length)return '';
-  return '<details style="margin-top:10px"><summary>Shift code legend</summary>'+keys.map(function(k){return '<div class="row" style="margin:4px 0"><span class="chip '+chipClass(k)+'" style="min-width:44px;text-align:center">'+esc(k)+'</span><span class="small">'+esc(m[k].label)+'</span></div>';}).join('')+'</details>';
+  var m=(S.data&&S.data.codes)||{},keys=Object.keys(m).filter(function(k){return m[k].label;});
+  var gold='<div class="row" style="margin:4px 0"><span class="chip cg ot" style="min-width:44px;text-align:center">x</span><span class="small">Gold ring: 6th or 7th day worked in a Sunday to Saturday week</span></div>';
+  if(!keys.length)return '<details style="margin-top:10px"><summary>Shift code legend</summary>'+gold+'</details>';
+  return '<details style="margin-top:10px"><summary>Shift code legend</summary>'+gold+keys.map(function(k){return '<div class="row" style="margin:4px 0"><span class="chip '+chipClass(k)+'" style="min-width:44px;text-align:center">'+esc(k)+'</span><span class="small">'+esc(m[k].label)+'</span></div>';}).join('')+'</details>';
 }
 function openPerson(key){
   var p=S.idx.people.get(key);if(!p)return;
@@ -1381,7 +1387,7 @@ function viewToday(v){
     ppl.forEach(function(p){var tx=cellText(p.key,dp,d);if(tx&&isWorking(tx))on.push({p:p,tx:tx});else off.push({p:p,tx:tx});});
     on.sort(function(a,b){return a.tx.localeCompare(b.tx,undefined,{numeric:true})||a.p.name.localeCompare(b.p.name);});
     total+=on.length;
-    h+='<div class="card grp"><h3>'+esc(dp)+' · '+on.length+' working'+(crewStart(dp,d)?' · crew start '+esc(crewStart(dp,d)):'')+'</h3>'+(on.length?on.map(function(o){return '<div class="who'+(o.p.key===S.user.key?' me':'')+'" data-p="'+esc(o.p.key)+'"><span class="avatar" style="width:28px;height:28px;font-size:11px">'+esc(initials(o.p.name))+'</span><span class="nm">'+esc(o.p.name)+(o.p.key===S.user.key?' <span class="pill">you</span>':'')+'</span>'+chip(o.tx)+'</div>';}).join(''):'<div class="muted small">No one scheduled.</div>')+
+    h+='<div class="card grp"><h3>'+esc(dp)+' · '+on.length+' working'+(crewStart(dp,d)?' · crew start '+esc(crewStart(dp,d)):'')+'</h3>'+(on.length?on.map(function(o){return '<div class="who'+(o.p.key===S.user.key?' me':'')+'" data-p="'+esc(o.p.key)+'"><span class="avatar" style="width:28px;height:28px;font-size:11px">'+esc(initials(o.p.name))+'</span><span class="nm">'+esc(o.p.name)+(o.p.key===S.user.key?' <span class="pill">you</span>':'')+'</span>'+chip(o.tx,null,overWork(o.p.key,d,o.tx))+'</div>';}).join(''):'<div class="muted small">No one scheduled.</div>')+
       (off.length?'<details><summary>'+off.length+' off, away or not scheduled</summary>'+off.map(function(o){return '<div class="who'+(o.p.key===S.user.key?' me':'')+'" data-p="'+esc(o.p.key)+'"><span class="nm muted" style="font-weight:600">'+esc(o.p.name)+'</span>'+(o.tx?chip(o.tx):'')+'</div>';}).join('')+'</details>':'<div class="small muted" style="padding:6px 2px 2px">No one is off, away or not scheduled.</div>')+'</div>';
   });
   v.innerHTML=h;
@@ -1392,7 +1398,7 @@ function viewToday(v){
 }
 
 /* ---------- boot ---------- */
-window.__tsched={parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,openCrewList:openCrewList,renderMain:renderMain,viewTeam:viewTeam,openDayInfo:openDayInfo,deptList:deptList,importPreview:importPreview,openImportHistory:openImportHistory};
+window.__tsched={parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,openCrewList:openCrewList,renderMain:renderMain,viewTeam:viewTeam,openDayInfo:openDayInfo,deptList:deptList,overWork:overWork,importPreview:importPreview,openImportHistory:openImportHistory};
 boot();
 })();
 </script>
