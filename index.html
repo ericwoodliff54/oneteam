@@ -69,13 +69,16 @@ label.f{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:10
 .next .up{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.16)}
 .next .uh{font-size:11px;text-transform:uppercase;letter-spacing:.06em;opacity:.7;font-weight:700;margin-bottom:8px}
 .next .ur{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.next .ut{display:flex;flex-direction:column;align-items:center;gap:3px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:7px 4px;min-width:0}
+.next .ut{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px 10px;min-width:0}
+.next .ut .ud{display:flex;flex-direction:column;align-items:flex-start;gap:1px;line-height:1.05}
 .next .ut .uw{font-size:10.5px;text-transform:uppercase;opacity:.75;font-weight:700}
-.next .ut b{font-size:17px;line-height:1.1;font-variant-numeric:tabular-nums}
+.next .ut .ud b{font-size:17px;line-height:1.1;font-variant-numeric:tabular-nums}
+.next .ut .uc{text-transform:uppercase;font-size:24px;font-weight:800;line-height:1;color:var(--gold-l);letter-spacing:.01em;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.next .ut .uc.off{opacity:.55;font-size:15px;font-weight:700}
 .next .ut .chip{font-size:11px;padding:1px 7px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.22)}
 .next .lbl{display:inline-flex;align-items:center;gap:6px;opacity:.85}.next .lbl i{width:7px;height:7px;border-radius:50%;background:var(--gold-l);display:inline-block}
 .next .big{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:2px 0}
-.next .chip{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.28);font-size:15px;padding:3px 12px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.next .chip{text-transform:uppercase;background:rgba(250,204,21,.14);color:var(--gold-l);border:1px solid rgba(250,204,21,.45);font-size:28px;font-weight:800;line-height:1;padding:7px 18px;border-radius:12px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .weeknav{display:flex;align-items:center;gap:8px;margin:2px 0 10px}
 .weeknav .t{flex:1;text-align:center;font-weight:700}
 .weeknav button{border:1px solid var(--line);background:var(--card);border-radius:10px;min-width:44px;min-height:40px;font-weight:700}
@@ -1102,7 +1105,7 @@ function upcoming(u,nx){
     var d=addDays(nx.iso,i);if(ix.max&&!(ix.weekly&&!ix.mixed)&&d>ix.max)break;
     var shown=u.depts.map(function(dp){return cellText(u.key,dp,d);}).filter(Boolean);
     var tx=shown.find(isWorking)||shown.find(function(t){return !isOff(t);})||shown[0]||'';
-    out.push('<div class="ut"><span class="uw">'+DOWS[dowOf(d)]+'</span><b>'+isoParts(d).d+'</b>'+chip(tx,'Off')+'</div>');
+    out.push('<div class="ut"><div class="ud"><span class="uw">'+DOWS[dowOf(d)]+'</span><b>'+isoParts(d).d+'</b></div><span class="uc'+(shiftClass(String(tx||'').trim())==='off'?' off':'')+'">'+esc(String(tx||'').trim()||'Off')+'</span></div>');
   }
   return out.length?'<div class="up"><div class="uh">Coming up</div><div class="ur">'+out.join('')+'</div></div>':'';
 }
