@@ -61,6 +61,7 @@ function lev(a, b) {
 function nameClose(a, b) { const x = normKey(a), y = normKey(b); if (!x || !y || x === y) return false; const d = lev(x, y); return d <= (Math.min(x.length, y.length) <= 4 ? 1 : 2) || d / Math.max(x.length, y.length) <= 0.25; }
 const todayUtc = (off) => new Date(Date.now() + (off || 0) * 86400000).toISOString().slice(0, 10);
 
+function joinCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); return String(100000 + (a[0] % 900000)); }
 class HttpError extends Error { constructor(status, code, message) { super(message || code); this.status = status; this.code = code; } }
 const bad = (msg, code) => new HttpError(400, code || 'bad_request', msg);
 
@@ -316,7 +317,7 @@ export class OneTeam {
       const days = Array.isArray(b.days) ? b.days.filter(isIso).slice(0, 62) : [];
       if (!days.length) throw bad('Bad date.');
       const S = (m.edits.starts[b.dept] = m.edits.starts[b.dept] || {});
-      const kind = b.kind === 'event' ? 'event' : b.kind === 'adv' ? 'adv' : (b.mech || b.kind === 'mech') ? 'mech' : 'crew', pre = kind === 'event' ? 'e' : kind === 'mech' ? 'm' : kind === 'adv' ? 'a' : '', lim = kind === 'event' ? 40 : 12;
+      const kind = b.kind === 'event' ? 'event' : b.kind === 'adv' ? 'adv' : (b.mech || b.kind === 'mech') ? 'mech' : 'crew', pre = kind === 'event' ? 'e' : kind === 'mech' ? 'm' : kind === 'adv' ? 'a' : '', lim = kind === 'event' ? 100 : 12;
       for (const d of days) { if (b.text === null) delete S[pre + d]; else S[pre + d] = clip(b.text, lim); }
       if (!Object.keys(S).length) delete m.edits.starts[b.dept];
       this.audit(by, (kind === 'event' ? 'Event ' : kind === 'mech' ? 'Mech start ' : kind === 'adv' ? 'Adv start ' : 'Crew start ') + b.dept + ' ' + days[0] + (days.length > 1 ? ' (week)' : '') + ' → ' + (b.text === null ? 'reverted' : (clip(b.text, lim) || 'none')), { dept: b.dept });
@@ -428,7 +429,7 @@ export class OneTeam {
         c.dirty.add('L:' + d);
       }
       m.order = m.order || {}; { const lmo = this.lmap(); for (const d of dn) m.order[d] = [...new Set(src[d].map((n) => lmo.get(normKey(String(n)))).filter(Boolean))]; }
-      for (const d of dn) if (!m.joinCodes[d]) m.joinCodes[d] = String(100000 + Math.floor(Math.random() * 900000));
+      for (const d of dn) if (!m.joinCodes[d]) m.joinCodes[d] = joinCode();
       for (const d of Object.keys(c.layers)) this.bump(d, by);
       const id = Date.now().toString(36) + rand(3);
       await this.saveHistory({ id, dept: 'All departments', t: Date.now(), by, kind: 'roster', file: 'Crew list replaced', summary: { changed: 0, added: add.length, removed: remove.length, renamed: 0, starts: 0 } }, { id, dept: 'All departments', roster: { users: snapUsers, layers: snapLayers, order: snapOrder, edits: snapMem, joinCodes: JSON.parse(JSON.stringify(m.joinCodes)) }, changes: [], renames: [] });
@@ -456,7 +457,7 @@ export class OneTeam {
       }
       deptCheck(h.dept);
       const rec = await this.state.storage.get('H:' + h.id); if (!rec || !rec.snap) throw bad('That import cannot be undone.');
-      const later = m.history.filter((x) => x.dept === h.dept && x.t > h.t).length;
+      const later = m.history.filter((x) => x.dept === h.dept && x.t > h.t).length + m.audit.filter((a) => a.t > h.t && !/^(Replaced|Undid)/.test(a.what || '') && a.m && (a.m.dept === h.dept || (a.m.depts || []).includes(h.dept))).length; // later imports plus manual edits
       if (!b.confirm) return { ok: true, later, entry: h };
       await this.restoreSnapshot(h.dept, rec, actor);
       c.dirty.add('users'); await this.save(); return { ok: true };
@@ -475,7 +476,7 @@ export class OneTeam {
       m.openJoin = !!b.on; this.audit(by, m.openJoin ? 'Turned on joining by name and join code' : 'Turned off joining by name (invite links only)', { all: true }); await this.save(); return { ok: true };
     }
     if (path === '/admin/joincode') {
-      deptCheck(b.dept); m.joinCodes[b.dept] = String(100000 + Math.floor(Math.random() * 900000));
+      deptCheck(b.dept); m.joinCodes[b.dept] = joinCode();
       this.audit(by, 'New join code for ' + b.dept, { dept: b.dept }); await this.save(); return { ok: true, code: m.joinCodes[b.dept] };
     }
     if (path === '/admin/codes') {
@@ -515,7 +516,8 @@ export class OneTeam {
   cleanImport(g) {
     g = g || {};
     const entries = (Array.isArray(g.entries) ? g.entries : []).filter((e) => e && typeof e.person === 'string' && (isIso(e.k) || isDow(e.k))).map((e) => ({ person: clip(e.person, 40), k: e.k, text: clip(e.text, 30) }));
-    const starts = (Array.isArray(g.starts) ? g.starts : []).filter((e) => e && (isIso(e.k) || isDow(e.k))).map((e) => (e.m ? { k: e.k, text: clip(e.text, 12), m: 1 } : e.a ? { k: e.k, text: clip(e.text, 12), a: 1 } : e.e ? { k: e.k, text: clip(e.text, 40), e: 1 } : { k: e.k, text: clip(e.text, 12) }));
+    { const last = new Map(); entries.forEach((e, i) => last.set(normKey(e.person) + '|' + e.k, i)); if (last.size !== entries.length) { const keep = new Set(last.values()); for (let i = entries.length - 1; i >= 0; i--) if (!keep.has(i)) entries.splice(i, 1); } } // one cell per person and day, last one wins, as the app shows it
+    const starts = (Array.isArray(g.starts) ? g.starts : []).filter((e) => e && (isIso(e.k) || isDow(e.k))).map((e) => (e.m ? { k: e.k, text: clip(e.text, 12), m: 1 } : e.a ? { k: e.k, text: clip(e.text, 12), a: 1 } : e.e ? { k: e.k, text: clip(e.text, 100), e: 1 } : { k: e.k, text: clip(e.text, 12) }));
     const people = (Array.isArray(g.people) ? g.people : []).map((p) => clip(p, 40).trim()).filter(Boolean).slice(0, 400);
     const ks = entries.concat(starts).map((e) => e.k).filter(isIso).sort();
     return { entries, starts, people, dups: (Array.isArray(g.dups) ? g.dups : []).map((x) => clip(x, 40)).filter(Boolean).slice(0, 20), min: ks[0] || null, max: ks[ks.length - 1] || null, weekly: entries.concat(starts).some((e) => isDow(e.k)), fileName: clip(g.fileName, 80) };
@@ -727,7 +729,7 @@ export class OneTeam {
         (m.order = m.order || {})[d] = (m.order[d] || []).concat(m.order[d] && m.order[d].includes(key) ? [] : [key]);
       }
     }
-    if (!m.joinCodes[d]) m.joinCodes[d] = String(100000 + Math.floor(Math.random() * 900000));
+    if (!m.joinCodes[d]) m.joinCodes[d] = joinCode();
     this.bump(d, by);
     const id = Date.now().toString(36) + rand(3);
     const summary = { changed: diff.changesTotal, added: diff.added.length, removed: diff.removed.length, renamed: renames.length, starts: diff.startChanges.length };
@@ -765,7 +767,7 @@ export class OneTeam {
       if (typeof dept !== 'string' || !dept || dept.length > 40) throw bad('Bad department.');
       if (!this.canDept(actor, dept)) throw new HttpError(403, 'forbidden', 'You are not an admin for ' + dept + '.');
       if (!c.layers[dept] && !m.joinCodes[dept]) { c.layers[dept] = { entries: [], starts: [], ranges: [], weekly: false }; c.dirty.add('L:' + dept); }
-      if (!m.joinCodes[dept]) m.joinCodes[dept] = String(100000 + Math.floor(Math.random() * 900000));
+      if (!m.joinCodes[dept]) m.joinCodes[dept] = joinCode();
       const lk0 = this.lmap().get(key), existing = lk0 ? c.users[lk0] : null;
       if (existing && existing.depts.includes(dept)) throw bad(existing.name + ' is already in ' + dept + '.');
       if (existing && existing.depts.length && !this.canUser(actor, existing)) throw new HttpError(403, 'forbidden', 'You cannot change this person.');
