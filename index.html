@@ -919,6 +919,10 @@ async function signOut(){try{await api('/auth/logout',{});}catch(e){}store.del(K
 
 /* ---------- Admin ---------- */
 function allCodeChoices(){var o={},l=[];Object.keys(DEFAULT_CODES).concat(Object.keys((S.data&&S.data.codes)||{})).concat(collectCodes(S.data).map(function(c){return c.code;})).forEach(function(k){if(!o[k]){o[k]=1;l.push(k);}});return l.slice(0,16);}
+function visList(dp,days,q){
+  var vk={};days.forEach(function(d){visHere(dp,d).forEach(function(pk){vk[pk]=1;});});((S.vadd||{})[dp]||[]).forEach(function(pk){vk[pk]=1;});
+  return Object.keys(vk).map(function(pk){return S.idx.people.get(pk);}).filter(function(p){return p&&p.depts.indexOf(dp)<0&&(!q||normKey(p.name).indexOf(q)>=0);}).sort(function(a,b){return a.name.localeCompare(b.name);});
+}
 function pickVisitor(dp,done){
   var all=S.idx.list.filter(function(p){return p.depts.length&&p.depts.indexOf(dp)<0;});
   sheetModal('Add visiting crew','<div class="muted small" style="margin:-4px 0 8px">Pick someone from another department. You control their days in '+esc(dp)+' while they are here; their home schedule is hidden on those days.</div><input type="search" id="vq" placeholder="Search people"><div id="vl" style="margin-top:8px;max-height:46vh;overflow:auto"></div>',function(root,close){
@@ -1400,10 +1404,10 @@ function viewTeam(v){
     var q=normKey(S.q),rows='',any=false;
     ix.depts.forEach(function(dp){
       if(S.dept!=='All'&&S.dept!==dp)return;
-      var ppl=deptList(ix,dp).filter(function(p){return !q||normKey(p.name).indexOf(q)>=0;});
-      if(!ppl.length)return;any=(any||0)+1;
+      var vlist=visList(dp,days,q),ppl=deptList(ix,dp).filter(function(p){return !q||normKey(p.name).indexOf(q)>=0;});
+      if(!ppl.length&&!vlist.length)return;any=(any||0)+1;
       if(any>1)rows+='<tr class="deptgap"><td colspan="'+(days.length+1)+'"></td></tr>';
-      rows+='<tr class="deptrow"><td colspan="'+(days.length+1)+'"><span class="dl">'+esc(dp)+'<i>'+ppl.length+' people</i></span></td></tr>';
+      rows+='<tr class="deptrow"><td colspan="'+(days.length+1)+'"><span class="dl">'+esc(dp)+'<i>'+ppl.length+' people</i>'+(vlist.length?'<i data-vjump="1" style="cursor:pointer" title="Jump to visiting crew">+'+vlist.length+' visiting</i>':'')+'</span></td></tr>';
       var ce=S.edit&&canDept(dp),cc=ce;
       if(cc)rows+='<tr class="startrow evrow"><td class="name" style="cursor:default;font-weight:600;color:var(--mute)">Events</td>'+days.map(function(d){var c=eventFor(dp,d);return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(S.edit&&cc?' ed':'')+'" data-ev="'+esc(dp)+'|'+d+'">'+(c?'<span class="ev" title="'+esc(c)+'">'+esc(c)+'</span>':(cc?'<span class="muted">+</span>':''))+'</td>';}).join('')+'</tr>';
       if(cc||days.some(function(d){return crewStart(dp,d);}))rows+='<tr class="startrow"><td class="name" style="cursor:default;font-weight:600;color:var(--mute)">Crew start</td>'+days.map(function(d){var c=crewStart(dp,d);return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(S.edit&&cc?' ed':'')+'"'+(cc?' data-s="'+esc(dp)+'|'+d+'"':'')+'>'+(c?'<span class="st" style="margin:0">'+esc(c)+'</span>':(cc?'<span class="muted">+</span>':''))+'</td>';}).join('')+'</tr>';
@@ -1418,8 +1422,7 @@ function viewTeam(v){
           return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(S.edit&&cc?' ed':'')+'"'+(cc?' data-c="'+esc(p.key)+'|'+esc(dp)+'|'+d+'"':'')+'>'+(tx?chip(tx,null,overWork(p.key,d,tx)):'<span class="muted">–</span>')+'</td>';}).join('')+'</tr>';
       });
       /* visiting crew: people from other departments who have shifts here in this range (or were just added by an admin) */
-      var vk={};days.forEach(function(d){visHere(dp,d).forEach(function(pk){vk[pk]=1;});});((S.vadd||{})[dp]||[]).forEach(function(pk){vk[pk]=1;});
-      var vl=Object.keys(vk).map(function(pk){return S.idx.people.get(pk);}).filter(function(p){return p&&p.depts.indexOf(dp)<0&&(!q||normKey(p.name).indexOf(q)>=0);}).sort(function(a,b){return a.name.localeCompare(b.name);});
+      var vl=vlist;
       if(vl.length)rows+='<tr class="vhead"><td colspan="'+(days.length+1)+'">Visiting '+esc(dp)+'</td></tr>';
       vl.forEach(function(p){
         rows+='<tr class="vrow"><td class="name" data-p="'+esc(p.key)+'">'+esc(p.name)+'<i class="vt">'+esc(p.depts[0]||'')+'</i></td>'+days.map(function(d){var tx=cellText(p.key,dp,d);return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(S.edit&&cc?' ed':'')+'"'+(cc?' data-c="'+esc(p.key)+'|'+esc(dp)+'|'+d+'"':'')+'>'+(tx?chip(tx,null,overWork(p.key,d,tx)):'<span class="muted">'+(cc?'+':'–')+'</span>')+'</td>';}).join('')+'</tr>';
@@ -1437,6 +1440,7 @@ function viewTeam(v){
   var tq=document.getElementById('tq');tq.oninput=function(){S.q=tq.value;body();};
   var et=document.getElementById('editToggle');if(et)et.onclick=function(){if(S.edit){S.edit=false;viewTeam(v);return;}if(isUnlocked()){S.edit=true;viewTeam(v);return;}promptUnlock().then(function(ok){if(ok){S.edit=true;viewTeam(v);}});};
   v.querySelector('tbody').onclick=function(e){
+    var vj=e.target.closest('[data-vjump]');if(vj){var vh=vj.closest('tr').parentNode.querySelector('tr.vhead');if(vh)vh.scrollIntoView({block:'center',behavior:'smooth'});return;}
     var va=e.target.closest('[data-vadd]');if(va){pickVisitor(va.getAttribute('data-vadd'),function(){viewTeam(v);});return;}
     var c=e.target.closest('[data-c]');if(c){var q=c.getAttribute('data-c'),i2=q.lastIndexOf('|');editCell(q.slice(0,i2),q.slice(i2+1),function(){viewTeam(v);});return;}
     var st=e.target.closest('[data-s]');if(st){var q2=st.getAttribute('data-s'),j=q2.lastIndexOf('|');editStart(q2.slice(0,j),q2.slice(j+1),function(){viewTeam(v);});return;}
