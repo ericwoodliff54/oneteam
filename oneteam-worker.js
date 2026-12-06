@@ -255,11 +255,11 @@ export class OneTeam {
       return { token: await this.newSession(u), me: this.meOf(u, null) };
     }
     if (method === 'GET' && path === '/auth/invite') {
-      const u = this.findInvite(url.searchParams.get('code'));
+      const u = this.findInvite(url.searchParams.get('code'), request);
       return { ok: true, name: u.name, depts: u.depts || [] };
     }
     if (method === 'POST' && path === '/auth/redeem') {
-      const u = this.findInvite(body.code);
+      const u = this.findInvite(body.code, request);
       if (!validPin(String(body.pin || ''))) throw bad('PIN must be 4 to 8 digits.', 'bad_pin');
       u.pin = await makePin(String(body.pin)); u.mustChange = false; u.fails = 0; u.lockUntil = 0; u.invite = null;
       this.audit(u.name, u.name + ' joined from an invite', { key: u.key }); await this.save(); await this.state.storage.put('users', c.users);
@@ -348,6 +348,7 @@ export class OneTeam {
       if (!this.scope(actor)) throw new HttpError(403, 'forbidden', 'Only admins can write notes.');
       if (!isIso(b.iso)) throw bad('Bad date.');
       const dept = clip(String(b.dept || ''), 40); if (!dept || !(c.layers[dept] || m.joinCodes[dept] || Object.values(c.users).some((u) => (u.depts || []).includes(dept)))) throw bad('Pick a department.');
+      if (!this.canDept(actor, dept)) throw new HttpError(403, 'forbidden', 'You are not an admin for ' + dept + '.');
       const nk = b.iso + '|' + dept;
       m.notes = m.notes || {}; const list = m.notes[nk] || [];
       if (b.del) { const i = list.findIndex((n) => n.id === b.id); if (i < 0) throw bad('That note no longer exists.'); list.splice(i, 1); this.audit(by, 'Removed a ' + dept + ' note for ' + b.iso, { dept }); }
@@ -487,8 +488,10 @@ export class OneTeam {
   }
 
 
-  findInvite(code) {
-    const now = Date.now(); this.invFails = (this.invFails || []).filter((t) => t > now - 600000);
+  findInvite(code, request) {
+    const now = Date.now(), ip = String((request && request.headers && (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For'))) || 'x').slice(0, 64);
+    if (!this.invFailMap || this.invFailMap.size > 2000) this.invFailMap = new Map(); /* per client address, so one noisy client cannot lock everyone out */
+    this.invFails = (this.invFailMap.get(ip) || []).filter((t) => t > now - 600000); this.invFailMap.set(ip, this.invFails);
     if (this.invFails.length >= 20) throw new HttpError(429, 'slow_down', 'Too many tries. Wait a few minutes.');
     const cd = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     for (const u of Object.values(this.cache.users)) if (u.invite && u.invite.exp > now && cd.length === u.invite.code.length && safeEq(cd, u.invite.code)) return u;
@@ -549,12 +552,15 @@ export class OneTeam {
       if (elsewhere.size) throw new HttpError(400, 'bad_dept', '“' + dept + '” is not a department here yet. Add its crew with Replace crew list first, or the sheet may be using a different name for an existing department.');
       return Object.assign({}, g, { skipped: [], seed: true, visitors: new Map() }); // the very first file sets up the app
     }
-    const real = (t) => { const x = String(t == null ? '' : t).trim(); return x !== '' && x !== '.'; };
+    const NOVISIT = /^(NS|O|4O|V|4V|SP|H|JD|FMLA|OFF)$/i, ABBR = { florida: 'FL', ohio: 'OH', california: 'CA' };
+    const real = (t) => { const x = String(t == null ? '' : t).trim(); return x !== '' && x !== '.' && !NOVISIT.test(x); };
+    const homeOf = new Map(); for (const u of Object.values(c.users)) homeOf.set(normKey(ren.get(u.key) || u.name), (u.depts || []).map((d) => ABBR[String(d).toLowerCase().split(/\s+/)[0]]).filter(Boolean));
+    const namesHome = (k, t) => { const hc = homeOf.get(k) || []; return hc.length && String(t).toUpperCase().split(/[\s\/\-–—:(,]+/).some((x) => hc.includes(x)); };
     const skipped = new Map(), visitors = new Map(), skipDays = new Map();
     const entries = g.entries.filter((e) => {
       const k = normKey(e.person); if (!k) return false;
       if (ok.has(k)) return true;
-      if (elsewhere.has(k)) { if (!isIso(e.k) || !real(e.text)) return false; const v = visitors.get(k) || { name: e.person, days: 0 }; v.days++; visitors.set(k, v); return true; }
+      if (elsewhere.has(k)) { if (!isIso(e.k) || !real(e.text) || namesHome(k, e.text)) return false; const v = visitors.get(k) || { name: e.person, days: 0 }; v.days++; visitors.set(k, v); return true; }
       if (!skipped.has(k)) skipped.set(k, e.person); if (isIso(e.k) && real(e.text)) { const sd = skipDays.get(k) || new Map(); sd.set(e.k, e.text); skipDays.set(k, sd); } return false;
     });
     for (const p of g.people) { const k = normKey(p); if (k && !ok.has(k) && !elsewhere.has(k) && !skipped.has(k)) skipped.set(k, p); }
@@ -756,6 +762,7 @@ export class OneTeam {
     if (op === 'add') {
       const name = clip(b.name, 40).trim(), key = normKey(name), dept = b.dept;
       if (!key) throw bad('Enter a name.');
+      if (typeof dept !== 'string' || !dept || dept.length > 40) throw bad('Bad department.');
       if (!this.canDept(actor, dept)) throw new HttpError(403, 'forbidden', 'You are not an admin for ' + dept + '.');
       if (!c.layers[dept] && !m.joinCodes[dept]) { c.layers[dept] = { entries: [], starts: [], ranges: [], weekly: false }; c.dirty.add('L:' + dept); }
       if (!m.joinCodes[dept]) m.joinCodes[dept] = String(100000 + Math.floor(Math.random() * 900000));
