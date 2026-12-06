@@ -30,6 +30,7 @@ const PBKDF2_ITERATIONS = 100000;
 const MAX_BODY = 4_000_000;
 const MAX_AUDIT = 300;
 const RANK = { member: 0, deptadmin: 1, admin: 2, owner: 3 };
+const MAX_HISTORY = 200, MAX_FEED = 4000, MAX_LIST = 400, FEED_DAYS = 45;
 
 /* ---------- small helpers ---------- */
 const enc = new TextEncoder();
@@ -50,6 +51,15 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const isIso = (k) => ISO.test(k);
 const isDow = (k) => /^d[0-6]$/.test(k);
 const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
+
+function lev(a, b) {
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+  return prev[n];
+}
+function nameClose(a, b) { const x = normKey(a), y = normKey(b); if (!x || !y || x === y) return false; const d = lev(x, y); return d <= (Math.min(x.length, y.length) <= 4 ? 1 : 2) || d / Math.max(x.length, y.length) <= 0.25; }
+const todayUtc = (off) => new Date(Date.now() + (off || 0) * 86400000).toISOString().slice(0, 10);
 
 class HttpError extends Error { constructor(status, code, message) { super(message || code); this.status = status; this.code = code; } }
 const bad = (msg, code) => new HttpError(400, code || 'bad_request', msg);
@@ -94,7 +104,9 @@ export class OneTeam {
     const users = (await s.get('users')) || {};
     const layers = {};
     for (const d of m.layerNames || []) layers[d] = (await s.get('L:' + d)) || { entries: [], starts: [], ranges: [], weekly: false };
-    this.cache = { meta: m, users, layers, dirty: new Set() };
+    m.deptMeta = m.deptMeta || {}; m.history = m.history || [];
+    const feed = (await s.get('F')) || [];
+    this.cache = { meta: m, users, layers, feed, dirty: new Set() };
     this.seedOwner();
     return this.cache;
   }
@@ -108,9 +120,14 @@ export class OneTeam {
     u.role = 'owner'; u.adminDepts = [];
     c.dirty.add('users');
   }
+  /* A person's key is permanent. Their name is the label used on the Excel sheets and can change. */
+  lmap() { const m = new Map(); for (const u of Object.values(this.cache.users)) { const k = normKey(u.name); if (k && !m.has(k)) m.set(k, u.key); } return m; }
+  uniqueKey(name) { const c = this.cache, b = normKey(name) || 'p'; let k = b, i = 2; while (c.users[k]) k = b + (i++); return k; }
+  newUser(name) { const key = this.uniqueKey(name), u = { key, name, depts: [], role: 'member', created: Date.now() }; this.cache.users[key] = u; this.cache.dirty.add('users'); return u; }
   async save() {
     const c = this.cache, s = this.state.storage;
     if (c.dirty.has('users')) await s.put('users', c.users);
+    if (c.dirty.has('F')) await s.put('F', c.feed);
     for (const k of c.dirty) if (k.startsWith('L:')) await s.put(k, c.layers[k.slice(2)]);
     c.meta.layerNames = Object.keys(c.layers);
     c.meta.rev = (c.meta.rev || 1) + 1;
@@ -197,10 +214,11 @@ export class OneTeam {
     const c = this.cache, m = c.meta;
     if (since && +since === m.rev) return { unchanged: true, rev: m.rev, me: this.meOf(user, sess) };
     const sc = this.scope(user);
-    const users = Object.values(c.users).map((u) => ({ key: u.key, name: u.name, depts: u.depts || [], hasPin: !!u.pin, ...(sc ? { role: u.role || 'member', adminDepts: u.adminDepts || [] } : {}) }));
+    const users = Object.values(c.users).map((u) => ({ key: u.key, name: u.name, depts: u.depts || [], hasPin: !!u.pin, ...(sc ? { role: u.role || 'member', adminDepts: u.adminDepts || [], invite: u.invite && u.invite.exp > Date.now() ? { code: u.invite.code, exp: u.invite.exp } : null } : {}) }));
     const joinCodes = {};
     if (sc) for (const d of Object.keys(m.joinCodes || {})) if (sc.all || sc.depts.includes(d)) joinCodes[d] = m.joinCodes[d];
-    return { rev: m.rev, me: this.meOf(user, sess), users, layers: c.layers, edits: m.edits, codes: m.codes || {}, audit: m.audit.slice(0, 150), joinCodes };
+    const hist = sc ? m.history.filter((h) => sc.all || sc.depts.includes(h.dept)).slice(0, 80) : [];
+    return { rev: m.rev, me: this.meOf(user, sess), users, layers: c.layers, edits: m.edits, codes: m.codes || {}, audit: m.audit.slice(0, 150), joinCodes, hist, openJoin: !!m.openJoin };
   }
 
   /* ---- routes ---- */
@@ -209,7 +227,7 @@ export class OneTeam {
     if (method === 'GET' && path === '/auth/lookup') {
       const q = normKey(url.searchParams.get('q') || '');
       if (q.length < 2) return { matches: [] };
-      const matches = Object.values(c.users).filter((u) => u.key.includes(q)).slice(0, 8).map((u) => ({ key: u.key, name: u.name, depts: u.depts || [], claimed: !!u.pin }));
+      const matches = Object.values(c.users).filter((u) => (normKey(u.name).includes(q) || u.key.includes(q)) && (c.meta.openJoin || u.pin || u.role === 'owner')).slice(0, 8).map((u) => ({ key: u.key, name: u.name, depts: u.depts || [], claimed: !!u.pin }));
       return { matches };
     }
     if (method === 'POST' && path === '/auth/login') {
@@ -223,6 +241,7 @@ export class OneTeam {
     if (method === 'POST' && path === '/auth/claim') {
       const u = c.users[normKey(body.key)];
       if (!u) throw new HttpError(404, 'no_user', 'That name is not on the crew list.');
+      if (!c.meta.openJoin && u.role !== 'owner') throw new HttpError(403, 'invite_only', 'Joining needs an invite from your admin. Ask them to send you your link.');
       if (u.pin) throw new HttpError(409, 'already_claimed', 'That name already has a PIN. Sign in instead, or ask an admin to reset it.');
       await this.checkLock(u);
       if (!validPin(String(body.pin || ''))) throw bad('PIN must be 4 to 8 digits.', 'bad_pin');
@@ -235,10 +254,22 @@ export class OneTeam {
       this.audit(u.name, u.name + ' joined', { key: u.key }); await this.save(); await this.state.storage.put('users', c.users);
       return { token: await this.newSession(u), me: this.meOf(u, null) };
     }
+    if (method === 'GET' && path === '/auth/invite') {
+      const u = this.findInvite(url.searchParams.get('code'));
+      return { ok: true, name: u.name, depts: u.depts || [] };
+    }
+    if (method === 'POST' && path === '/auth/redeem') {
+      const u = this.findInvite(body.code);
+      if (!validPin(String(body.pin || ''))) throw bad('PIN must be 4 to 8 digits.', 'bad_pin');
+      u.pin = await makePin(String(body.pin)); u.mustChange = false; u.fails = 0; u.lockUntil = 0; u.invite = null;
+      this.audit(u.name, u.name + ' joined from an invite', { key: u.key }); await this.save(); await this.state.storage.put('users', c.users);
+      return { token: await this.newSession(u), me: this.meOf(u, null) };
+    }
     // everything below needs a session
     const { id, sess, user } = await this.session(request);
     if (method === 'POST' && path === '/auth/logout') { await this.state.storage.delete(id); return { ok: true }; }
     if (method === 'GET' && path === '/state') return this.stateFor(user, sess, url.searchParams.get('since'));
+    if (method === 'GET' && path === '/feed') { const cut = Date.now() - FEED_DAYS * 86400000; return { items: c.feed.filter((f) => f.pk === user.key && f.t > cut).slice(0, 200).map((f) => ({ t: f.t, dept: f.dept, k: f.k, o: f.o, n: f.n, by: f.by })) }; }
     if (method === 'POST' && path === '/auth/unlock') {
       if (!this.scope(user)) throw new HttpError(403, 'forbidden', 'Admins only.');
       await this.checkLock(user);
@@ -272,8 +303,12 @@ export class OneTeam {
       if (!isIso(k)) throw bad('Bad date.');
       const u = c.users[key]; if (!u || !(u.depts || []).includes(b.dept)) throw bad('That person is not in ' + b.dept + '.');
       const ck = key + '|' + b.dept, E = m.edits.cells;
+      const oldT = this.effectiveCell(b.dept, key, k);
       if (b.text === null) { if (E[ck]) { delete E[ck][k]; if (!Object.keys(E[ck]).length) delete E[ck]; } this.audit(by, 'Reverted ' + u.name + ' (' + b.dept + ') ' + k, { dept: b.dept, key }); }
       else { (E[ck] = E[ck] || {})[k] = clip(b.text, 30); this.audit(by, 'Edited ' + u.name + ' (' + b.dept + ') ' + k + ' → ' + (clip(b.text, 30) || 'blank'), { dept: b.dept, key }); }
+      const newT = b.text === null ? this.effectiveCell(b.dept, key, k) : clip(b.text, 30);
+      if (oldT !== newT) this.addFeed([{ t: Date.now(), dept: b.dept, pk: key, name: u.name, k, o: oldT, n: newT, by }]);
+      this.bump(b.dept, by);
       await this.save(); return { ok: true };
     }
     if (path === '/admin/start') {
@@ -284,6 +319,7 @@ export class OneTeam {
       for (const d of days) { if (b.text === null) delete S[d]; else S[d] = clip(b.text, 12); }
       if (!Object.keys(S).length) delete m.edits.starts[b.dept];
       this.audit(by, 'Crew start ' + b.dept + ' ' + days[0] + (days.length > 1 ? ' (week)' : '') + ' → ' + (b.text === null ? 'reverted' : (clip(b.text, 12) || 'none')), { dept: b.dept });
+      this.bump(b.dept, by);
       await this.save(); return { ok: true };
     }
     if (path === '/admin/import') {
@@ -291,52 +327,44 @@ export class OneTeam {
       if (!depts) throw bad('Nothing to import.');
       const names = Object.keys(depts); if (!names.length || names.length > 12) throw bad('Nothing to import.');
       names.forEach(deptCheck);
-      for (const d of names) {
-        const g = depts[d];
-        const entries = (Array.isArray(g.entries) ? g.entries : []).filter((e) => e && typeof e.person === 'string' && (isIso(e.k) || isDow(e.k))).map((e) => ({ person: clip(e.person, 40), k: e.k, text: clip(e.text, 30) }));
-        const starts = (Array.isArray(g.starts) ? g.starts : []).filter((e) => e && (isIso(e.k) || isDow(e.k))).map((e) => ({ k: e.k, text: clip(e.text, 12) }));
-        const people = (Array.isArray(g.people) ? g.people : []).map((p) => clip(p, 40).trim()).filter(Boolean).slice(0, 400);
-        const ks = entries.concat(starts).map((e) => e.k).filter(isIso).sort();
-        const min = ks[0] || null, max = ks[ks.length - 1] || null, weekly = entries.concat(starts).some((e) => isDow(e.k));
-        const inNew = (k) => (isDow(k) ? weekly : !!min && k >= min && k <= max);
-        const L = c.layers[d] || { entries: [], starts: [], ranges: [], weekly: false };
-        L.entries = L.entries.filter((e) => !inNew(e.k)).concat(entries);
-        L.starts = L.starts.filter((e) => !inNew(e.k)).concat(starts);
-        if (min) L.ranges = (L.ranges || []).concat([[min, max]]); if (weekly) L.weekly = true;
-        L.fileName = clip(g.fileName, 80); L.loadedAt = Date.now(); L.by = by;
-        c.layers[d] = L; c.dirty.add('L:' + d);
-        // manual edits inside the replaced range are superseded
-        for (const ck of Object.keys(m.edits.cells)) { if (ck.slice(ck.indexOf('|') + 1) !== d) continue; for (const k of Object.keys(m.edits.cells[ck])) if (inNew(k)) delete m.edits.cells[ck][k]; if (!Object.keys(m.edits.cells[ck]).length) delete m.edits.cells[ck]; }
-        const so = m.edits.starts[d]; if (so) { for (const k of Object.keys(so)) if (inNew(k)) delete so[k]; if (!Object.keys(so).length) delete m.edits.starts[d]; }
-        // the department's crew list becomes the people in the file; everyone keeps their PIN and role
-        const inFile = new Set();
-        for (const nm of people.concat(entries.map((e) => e.person))) {
-          const key = normKey(nm); if (!key) continue; inFile.add(key);
-          const u = c.users[key] || (c.users[key] = { key, name: nm, depts: [], role: 'member', created: Date.now() });
-          if (!u.depts.includes(d)) u.depts.push(d);
-        }
-        for (const u of Object.values(c.users)) if (u.depts.includes(d) && !inFile.has(u.key)) u.depts = u.depts.filter((x) => x !== d);
-        if (!m.joinCodes[d]) m.joinCodes[d] = String(100000 + Math.floor(Math.random() * 900000));
-        this.audit(by, 'Replaced ' + d + ' from ' + clip(g.fileName, 60), { depts: [d] });
+      const clean = {}; for (const d of names) clean[d] = this.cleanImport(depts[d]);
+      const rn = (d) => this.validRenames(actor, d, (b.renames || {})[d]);
+      if (b.dryRun) { const out = {}; for (const d of names) out[d] = this.diffImport(d, clean[d], rn(d)); return { ok: true, preview: out }; }
+      if (b.expect) for (const d of names) {
+        const dm = m.deptMeta[d] || {};
+        if ((b.expect[d] || 0) !== (dm.ver || 0)) throw new HttpError(409, 'conflict', d + ' was changed by ' + (dm.by || 'someone else') + ' after you opened this file. Nothing was imported. Review the changes again.');
       }
+      for (const d of names) await this.applyImport(d, clean[d], rn(d), actor);
       c.dirty.add('users'); await this.save(); return { ok: true };
     }
-    if (path === '/admin/deldept') {
-      // Remove a whole department (its schedule, start times, edits and join code). People keep their accounts and PINs.
-      if (!this.scope(actor).all) throw new HttpError(403, 'forbidden', 'Only all-department admins can remove a department.');
-      const d = b.dept;
-      if (!d || typeof d !== 'string' || d.length > 40 || !(c.layers[d] || m.joinCodes[d] || Object.values(c.users).some((u) => (u.depts || []).includes(d)))) throw bad('That department does not exist.');
-      delete c.layers[d];
-      await this.state.storage.delete('L:' + d);
-      delete m.joinCodes[d];
-      delete m.edits.starts[d];
-      for (const ck of Object.keys(m.edits.cells)) if (ck.slice(ck.indexOf('|') + 1) === d) delete m.edits.cells[ck];
-      for (const u of Object.values(c.users)) { u.depts = (u.depts || []).filter((x) => x !== d); if (u.adminDepts) u.adminDepts = u.adminDepts.filter((x) => x !== d); }
-      c.dirty.add('users');
-      this.audit(by, 'Removed department ' + d, { all: true });
-      await this.save(); return { ok: true };
+    if (path === '/admin/history') {
+      const h = m.history.find((x) => x.id === b.id); if (!h) throw bad('That import is no longer available.');
+      deptCheck(h.dept);
+      const rec = await this.state.storage.get('H:' + h.id);
+      return { ok: true, entry: h, changes: rec ? rec.changes : [], renames: rec ? rec.renames : [] };
+    }
+    if (path === '/admin/rollback') {
+      const h = m.history.find((x) => x.id === b.id); if (!h) throw bad('That import is no longer available.');
+      deptCheck(h.dept);
+      const rec = await this.state.storage.get('H:' + h.id); if (!rec || !rec.snap) throw bad('That import cannot be undone.');
+      const later = m.history.filter((x) => x.dept === h.dept && x.t > h.t).length;
+      if (!b.confirm) return { ok: true, later, entry: h };
+      await this.restoreSnapshot(h.dept, rec, actor);
+      c.dirty.add('users'); await this.save(); return { ok: true };
     }
     if (path === '/admin/user') return this.userOp(b, actor);
+    if (path === '/admin/invite') {
+      const u = c.users[normKey(b.key)]; if (!u) throw bad('Unknown person.');
+      if (!this.canUser(actor, u)) throw new HttpError(403, 'forbidden', 'You cannot invite ' + u.name + '.');
+      const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', r = new Uint8Array(10); crypto.getRandomValues(r);
+      u.invite = { code: Array.from(r, (x) => A[x % A.length]).join(''), exp: Date.now() + 14 * 86400000, by };
+      this.audit(by, 'Made an invite link for ' + u.name, { key: u.key, dept: (u.depts || [])[0] }); c.dirty.add('users'); await this.save();
+      return { ok: true, code: u.invite.code, exp: u.invite.exp };
+    }
+    if (path === '/admin/openjoin') {
+      if (!this.scope(actor).all) throw new HttpError(403, 'forbidden', 'Only all-department admins can change this.');
+      m.openJoin = !!b.on; this.audit(by, m.openJoin ? 'Turned on joining by name and join code' : 'Turned off joining by name (invite links only)', { all: true }); await this.save(); return { ok: true };
+    }
     if (path === '/admin/joincode') {
       deptCheck(b.dept); m.joinCodes[b.dept] = String(100000 + Math.floor(Math.random() * 900000));
       this.audit(by, 'New join code for ' + b.dept, { dept: b.dept }); await this.save(); return { ok: true, code: m.joinCodes[b.dept] };
@@ -350,6 +378,233 @@ export class OneTeam {
     throw new HttpError(404, 'not_found', 'Unknown route.');
   }
 
+
+  findInvite(code) {
+    const now = Date.now(); this.invFails = (this.invFails || []).filter((t) => t > now - 600000);
+    if (this.invFails.length >= 20) throw new HttpError(429, 'slow_down', 'Too many tries. Wait a few minutes.');
+    const cd = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    for (const u of Object.values(this.cache.users)) if (u.invite && u.invite.exp > now && cd.length === u.invite.code.length && safeEq(cd, u.invite.code)) return u;
+    this.invFails.push(now); throw new HttpError(404, 'bad_invite', 'That invite link is not valid or has expired. Ask your admin for a new one.');
+  }
+
+  /* ---- import safety: diff, snapshot, history, rename ---- */
+  bump(d, by) { const dm = (this.cache.meta.deptMeta[d] = this.cache.meta.deptMeta[d] || { ver: 0 }); dm.ver = (dm.ver || 0) + 1; dm.by = by; dm.t = Date.now(); }
+  addFeed(items) {
+    const c = this.cache, cut = Date.now() - FEED_DAYS * 86400000;
+    c.feed = items.concat(c.feed).filter((f) => f.t > cut).slice(0, MAX_FEED); c.dirty.add('F');
+  }
+  effectiveCell(dept, key, k) {
+    const c = this.cache, ed = c.meta.edits.cells[key + '|' + dept];
+    if (ed && Object.prototype.hasOwnProperty.call(ed, k)) return ed[k];
+    const L = c.layers[dept]; if (!L) return '';
+    const uu = c.users[key], lk = normKey(uu ? uu.name : key);
+    const e = (L.entries || []).find((x) => normKey(x.person) === lk && x.k === k);
+    return e ? e.text : '';
+  }
+  cleanImport(g) {
+    g = g || {};
+    const entries = (Array.isArray(g.entries) ? g.entries : []).filter((e) => e && typeof e.person === 'string' && (isIso(e.k) || isDow(e.k))).map((e) => ({ person: clip(e.person, 40), k: e.k, text: clip(e.text, 30) }));
+    const starts = (Array.isArray(g.starts) ? g.starts : []).filter((e) => e && (isIso(e.k) || isDow(e.k))).map((e) => ({ k: e.k, text: clip(e.text, 12) }));
+    const people = (Array.isArray(g.people) ? g.people : []).map((p) => clip(p, 40).trim()).filter(Boolean).slice(0, 400);
+    const ks = entries.concat(starts).map((e) => e.k).filter(isIso).sort();
+    return { entries, starts, people, dups: (Array.isArray(g.dups) ? g.dups : []).map((x) => clip(x, 40)).filter(Boolean).slice(0, 20), min: ks[0] || null, max: ks[ks.length - 1] || null, weekly: entries.concat(starts).some((e) => isDow(e.k)), fileName: clip(g.fileName, 80) };
+  }
+  validRenames(actor, d, list) {
+    const c = this.cache, out = [], seen = new Set(), lm = this.lmap();
+    for (const r of Array.isArray(list) ? list : []) {
+      if (!r || typeof r.from !== 'string' || typeof r.to !== 'string') continue;
+      const fk = lm.get(normKey(r.from)), tk = normKey(clip(r.to, 40));
+      const u = fk && c.users[fk];
+      if (!u || !tk || normKey(u.name) === tk || seen.has(fk) || !(u.depts || []).includes(d) || !this.canUser(actor, u)) continue;
+      seen.add(fk); out.push({ key: fk, from: u.name, to: clip(r.to, 40).trim() });
+    }
+    return out;
+  }
+  oldCells(dept, inRange) {
+    const c = this.cache, m = c.meta, L = c.layers[dept] || { entries: [] }, cells = new Map(), lm = this.lmap();
+    const put = (pk, name, k, t, edited) => { let r = cells.get(pk); if (!r) { r = { name, days: new Map() }; cells.set(pk, r); } r.days.set(k, { t, edited }); };
+    for (const e of L.entries || []) if (isIso(e.k) && inRange(e.k)) put(lm.get(normKey(e.person)) || normKey(e.person), e.person, e.k, e.text, false);
+    for (const ck of Object.keys(m.edits.cells)) {
+      const i = ck.indexOf('|'); if (ck.slice(i + 1) !== dept) continue;
+      const pk = ck.slice(0, i), u = c.users[pk];
+      for (const [k, t] of Object.entries(m.edits.cells[ck])) if (isIso(k) && inRange(k)) put(pk, u ? u.name : pk, k, t, true);
+    }
+    return cells;
+  }
+  diffImport(dept, g, renames, limit) {
+    limit = limit || MAX_LIST;
+    const c = this.cache, m = c.meta, L = c.layers[dept] || { entries: [], starts: [], ranges: [] };
+    const inRange = (k) => !!g.min && isIso(k) && k >= g.min && k <= g.max;
+    const ren = new Map(renames.map((r) => [r.key, r.to]));
+    const old = new Map(), kmap = new Map();
+    for (const [pk, r] of this.oldCells(dept, inRange)) {
+      const to = ren.get(pk), uu = c.users[pk], nk = normKey(to || (uu ? uu.name : r.name)), cur = old.get(nk);
+      kmap.set(nk, pk);
+      if (cur) { for (const [k, v] of r.days) cur.days.set(k, v); } else old.set(nk, { name: to || r.name, days: new Map(r.days) });
+    }
+    const neu = new Map();
+    for (const e of g.entries) {
+      if (!isIso(e.k)) continue;
+      const nk = normKey(e.person); if (!nk) continue;
+      let r = neu.get(nk); if (!r) { r = { name: e.person, days: new Map() }; neu.set(nk, r); }
+      r.days.set(e.k, e.text);
+    }
+    // people
+    const oldPeople = new Map();
+    for (const u of Object.values(c.users)) if ((u.depts || []).includes(dept)) { const to = ren.get(u.key), lab = to || u.name; oldPeople.set(normKey(lab), lab); kmap.set(normKey(lab), u.key); }
+    for (const [lk, uk] of this.lmap()) if (!kmap.has(lk)) kmap.set(lk, uk);
+    const newPeople = new Map();
+    for (const nm of g.people.concat(g.entries.map((e) => e.person))) { const k = normKey(nm); if (k && !newPeople.has(k)) newPeople.set(k, nm); }
+    const removed = [...oldPeople].filter(([k]) => !newPeople.has(k)).map(([k, n]) => ({ k, n }));
+    const added = [...newPeople].filter(([k]) => !oldPeople.has(k)).map(([k, n]) => ({ k, n }));
+    const removedK = new Set(removed.map((r) => r.k)), addedK = new Set(added.map((r) => r.k));
+    // cell changes
+    const changes = [], editsOver = []; let oldCount = 0, newCount = 0, changed = 0, addedCells = 0, removedCells = 0;
+    for (const nk of new Set([...old.keys(), ...neu.keys()])) {
+      const o = old.get(nk), n = neu.get(nk);
+      const days = new Set([...(o ? o.days.keys() : []), ...(n ? n.days.keys() : [])]);
+      for (const k of days) {
+        const od = o && o.days.get(k), ot = od ? od.t : '', nt = n && n.days.get(k) || '';
+        if (ot !== '') oldCount++; if (nt !== '') newCount++;
+        if (removedK.has(nk)) { if (ot !== '') removedCells++; continue; }
+        if (addedK.has(nk)) { if (nt !== '') addedCells++; continue; }
+        if (ot !== nt) {
+          changed++; const row = { p: (n || o).name, pk: kmap.get(nk) || nk, k, o: ot, n: nt };
+          if (changes.length < limit) changes.push(row);
+          if (od && od.edited && editsOver.length < MAX_LIST) editsOver.push(row);
+        }
+      }
+    }
+    // crew start changes
+    const oldS = new Map(); for (const s of L.starts || []) if (isIso(s.k) && inRange(s.k)) oldS.set(s.k, s.text);
+    for (const [k, t] of Object.entries(m.edits.starts[dept] || {})) if (inRange(k)) oldS.set(k, t);
+    const newS = new Map(); for (const s of g.starts) if (isIso(s.k)) newS.set(s.k, s.text);
+    const startChanges = [];
+    for (const k of new Set([...oldS.keys(), ...newS.keys()])) { const o = oldS.get(k) || '', n = newS.get(k) || ''; if (o !== n && startChanges.length < MAX_LIST) startChanges.push({ k, o, n }); }
+    // rename suggestions
+    const suggestions = [];
+    // the most common value on each day across the crew; only days where a person differs from it say anything about who they are
+    const tally = new Map();
+    for (const r of old.values()) for (const [k, v] of r.days) { const t = tally.get(k) || new Map(); t.set(v.t, (t.get(v.t) || 0) + 1); tally.set(k, t); }
+    const mode = (k) => { let best = '', n = 0; for (const [t, c] of tally.get(k) || []) if (c > n) { best = t; n = c; } return best; };
+    for (const r of removed) for (const a of added) {
+      const ro = old.get(r.k), an = neu.get(a.k); let common = 0, same = 0;
+      if (ro && an) for (const [k, v] of ro.days) { if (v.t === '' || v.t === mode(k)) continue; common++; if (an.days.get(k) === v.t) same++; }
+      const close = nameClose(r.n, a.n), sched = common >= 3 && same / common >= 0.9;
+      if (close || sched) suggestions.push({ from: r.n, to: a.n, reason: close && sched ? 'similar name and the same unusual days (leave, swaps)' : close ? 'similar name' : 'the same unusual days (leave, swaps)', strong: close && (sched || common < 5) });
+    }
+    const errors = g.dups.map((n) => 'Two rows are named “' + n + '” in ' + dept + '. Give each person their own name on the sheet (for example “' + n + ' J”) and load it again.');
+    const alsoIn = [];
+    for (const a of added) { const uk = kmap.get(a.k), uu = uk && c.users[uk]; if (uu && (uu.depts || []).some((x) => x !== dept)) alsoIn.push({ name: uu.name, depts: uu.depts.filter((x) => x !== dept) }); }
+    const prevDates = (L.ranges || []).reduce((acc, r) => [!acc[0] || r[0] < acc[0] ? r[0] : acc[0], !acc[1] || r[1] > acc[1] ? r[1] : acc[1]], [null, null]);
+    const warnings = [];
+    if (!g.entries.length) warnings.push('No shifts were found in this file for ' + dept + '.');
+    if (removed.length) warnings.push(removed.length + (removed.length === 1 ? ' person is' : ' people are') + ' not in this file and will be removed from ' + dept + '.');
+    if (oldPeople.size >= 5 && removed.length / oldPeople.size > 0.2) warnings.push('More than 20% of the crew is missing from this file. Is it the right file?');
+    if (oldCount >= 20 && changed / oldCount > 0.25) warnings.push('A large share of existing shifts change (' + changed + ' of ' + oldCount + ').');
+    if (oldCount >= 40 && newCount < oldCount * 0.6) warnings.push('This file has far fewer shifts (' + newCount + ') than what is loaded now (' + oldCount + ').');
+    if (editsOver.length) warnings.push(editsOver.length + ' manual edit' + (editsOver.length === 1 ? '' : 's') + ' made in the app will be replaced by the file.');
+    return {
+      ver: (m.deptMeta[dept] || {}).ver || 0, lastBy: (m.deptMeta[dept] || {}).by || null, lastAt: (m.deptMeta[dept] || {}).t || null,
+      range: { min: g.min, max: g.max }, prevRange: { min: prevDates[0], max: prevDates[1] },
+      errors, alsoIn, people: { before: oldPeople.size, after: newPeople.size }, added: added.map((x) => x.n), removed: removed.map((x) => x.n), suggestions,
+      shifts: { before: oldCount, after: newCount, changed, addedCells, removedCells },
+      changes, changesTotal: changed, editsOver, startChanges, warnings, noChange: !changed && !startChanges.length && !added.length && !removed.length && !editsOver.length,
+    };
+  }
+  snapshot(dept) {
+    const c = this.cache, m = c.meta, cells = {};
+    for (const ck of Object.keys(m.edits.cells)) if (ck.slice(ck.indexOf('|') + 1) === dept) cells[ck] = m.edits.cells[ck];
+    return JSON.parse(JSON.stringify({
+      layer: c.layers[dept] || null, cells, starts: m.edits.starts[dept] || {},
+      members: Object.values(c.users).filter((u) => (u.depts || []).includes(dept)).map((u) => ({ key: u.key, name: u.name })),
+      joinCode: m.joinCodes[dept] || null,
+    }));
+  }
+  async saveHistory(entry, rec) {
+    const m = this.cache.meta;
+    await this.state.storage.put('H:' + entry.id, rec);
+    m.history.unshift(entry);
+    while (m.history.length > MAX_HISTORY) { const d = m.history.pop(); await this.state.storage.delete('H:' + d.id); }
+  }
+  async relabel(key, toName) {
+    const c = this.cache, u = c.users[key]; if (!u) return;
+    const oldLab = normKey(u.name), tk = this.lmap().get(normKey(toName)), target = tk && tk !== key ? c.users[tk] : null;
+    let keep = u;
+    if (target) {
+      target.depts = [...new Set([...(target.depts || []), ...(u.depts || [])])];
+      if (!target.pin && u.pin) { target.pin = u.pin; target.mustChange = u.mustChange; }
+      if (RANK[u.role || 'member'] > RANK[target.role || 'member']) { target.role = u.role; target.adminDepts = u.adminDepts || []; }
+      delete c.users[key]; keep = target;
+      const E = c.meta.edits.cells;
+      for (const ck of Object.keys(E)) { const i = ck.indexOf('|'); if (ck.slice(0, i) !== key) continue; const nk = target.key + ck.slice(i); E[nk] = Object.assign(E[nk] || {}, E[ck]); delete E[ck]; }
+      for (const f of c.feed) if (f.pk === key) f.pk = target.key;
+      c.dirty.add('F');
+      const all = await this.state.storage.list({ prefix: 'S:' });
+      for (const [k, v] of all) if (v.key === key) { v.key = target.key; await this.state.storage.put(k, v); }
+    } else u.name = toName;
+    for (const [d, L] of Object.entries(c.layers)) {
+      let ch = false;
+      for (const e of L.entries || []) if (normKey(e.person) === oldLab && e.person !== keep.name) { e.person = keep.name; ch = true; }
+      if (ch) c.dirty.add('L:' + d);
+    }
+    c.dirty.add('users');
+  }
+  async applyImport(d, g, renames, actor) {
+    const c = this.cache, m = c.meta, by = actor.name;
+    const diff = this.diffImport(d, g, renames, MAX_FEED);
+    if (diff.errors.length) throw new HttpError(400, 'bad_file', diff.errors.join(' '));
+    const snap = this.snapshot(d);
+    for (const r of renames) await this.relabel(r.key, r.to);
+    const { entries, starts, people, min, max, weekly } = g;
+    const inNew = (k) => (isDow(k) ? weekly : !!min && k >= min && k <= max);
+    const L = c.layers[d] || { entries: [], starts: [], ranges: [], weekly: false };
+    L.entries = L.entries.filter((e) => !inNew(e.k)).concat(entries);
+    L.starts = L.starts.filter((e) => !inNew(e.k)).concat(starts);
+    if (min) L.ranges = (L.ranges || []).concat([[min, max]]); if (weekly) L.weekly = true;
+    L.fileName = g.fileName; L.loadedAt = Date.now(); L.by = by;
+    c.layers[d] = L; c.dirty.add('L:' + d);
+    for (const ck of Object.keys(m.edits.cells)) { if (ck.slice(ck.indexOf('|') + 1) !== d) continue; for (const k of Object.keys(m.edits.cells[ck])) if (inNew(k)) delete m.edits.cells[ck][k]; if (!Object.keys(m.edits.cells[ck]).length) delete m.edits.cells[ck]; }
+    const so = m.edits.starts[d]; if (so) { for (const k of Object.keys(so)) if (inNew(k)) delete so[k]; if (!Object.keys(so).length) delete m.edits.starts[d]; }
+    const inFile = new Set();
+    const lm = this.lmap();
+    for (const nm of people.concat(entries.map((e) => e.person))) {
+      const lk = normKey(nm); if (!lk) continue;
+      let key = lm.get(lk), u = key && c.users[key];
+      if (!u) { u = this.newUser(nm); key = u.key; lm.set(lk, key); }
+      inFile.add(key);
+      if (!u.depts.includes(d)) u.depts.push(d);
+    }
+    for (const u of Object.values(c.users)) if (u.depts.includes(d) && !inFile.has(u.key)) u.depts = u.depts.filter((x) => x !== d);
+    if (!m.joinCodes[d]) m.joinCodes[d] = String(100000 + Math.floor(Math.random() * 900000));
+    this.bump(d, by);
+    const id = Date.now().toString(36) + rand(3);
+    const summary = { changed: diff.changesTotal, added: diff.added.length, removed: diff.removed.length, renamed: renames.length, starts: diff.startChanges.length };
+    const fullChanges = diff.changes.slice();
+    await this.saveHistory({ id, dept: d, t: Date.now(), by, kind: 'import', file: g.fileName, summary }, { id, dept: d, snap, changes: fullChanges, renames });
+    const floor = todayUtc(-2), t = Date.now();
+    this.addFeed(diff.changes.filter((x) => x.k >= floor).map((x) => ({ t, dept: d, pk: x.pk, name: x.p, k: x.k, o: x.o, n: x.n, by })));
+    this.audit(by, 'Replaced ' + d + ' from ' + clip(g.fileName, 50) + ' (' + summary.changed + ' shifts changed' + (summary.added ? ', ' + summary.added + ' added' : '') + (summary.removed ? ', ' + summary.removed + ' removed' : '') + (summary.renamed ? ', ' + summary.renamed + ' renamed' : '') + ')', { depts: [d] });
+  }
+  async restoreSnapshot(d, rec, actor) {
+    const c = this.cache, m = c.meta, by = actor.name, s = rec.snap;
+    const now = this.snapshot(d);
+    for (const r of (rec.renames || []).slice().reverse()) { const uk = this.lmap().get(normKey(r.to)); if (uk) await this.relabel(uk, r.from); }
+    if (s.layer) { c.layers[d] = s.layer; } else { c.layers[d] = { entries: [], starts: [], ranges: [], weekly: false }; }
+    c.dirty.add('L:' + d);
+    for (const ck of Object.keys(m.edits.cells)) if (ck.slice(ck.indexOf('|') + 1) === d) delete m.edits.cells[ck];
+    Object.assign(m.edits.cells, s.cells);
+    if (Object.keys(s.starts || {}).length) m.edits.starts[d] = s.starts; else delete m.edits.starts[d];
+    const want = new Set(s.members.map((x) => x.key));
+    for (const mem of s.members) { const u = c.users[mem.key] || (c.users[mem.key] = { key: mem.key, name: mem.name, depts: [], role: 'member', created: Date.now() }); if (!u.depts.includes(d)) u.depts.push(d); }
+    for (const u of Object.values(c.users)) if ((u.depts || []).includes(d) && !want.has(u.key)) { u.depts = u.depts.filter((x) => x !== d); if (!u.depts.length && !u.pin && (u.role || 'member') === 'member') delete c.users[u.key]; }
+    if (s.joinCode) m.joinCodes[d] = s.joinCode;
+    this.bump(d, by);
+    const id = Date.now().toString(36) + rand(3);
+    await this.saveHistory({ id, dept: d, t: Date.now(), by, kind: 'rollback', file: 'Undo of ' + (rec.id), summary: { changed: 0, added: 0, removed: 0, renamed: 0, starts: 0 } }, { id, dept: d, snap: now, changes: [], renames: [] });
+    this.audit(by, 'Undid an import of ' + d + ' (restored the schedule from before it)', { depts: [d] });
+  }
+
   async userOp(b, actor) {
     const c = this.cache, m = c.meta, by = actor.name, sc = this.scope(actor);
     const op = b.op;
@@ -359,23 +614,24 @@ export class OneTeam {
       if (!this.canDept(actor, dept)) throw new HttpError(403, 'forbidden', 'You are not an admin for ' + dept + '.');
       if (!c.layers[dept] && !m.joinCodes[dept]) { c.layers[dept] = { entries: [], starts: [], ranges: [], weekly: false }; c.dirty.add('L:' + dept); }
       if (!m.joinCodes[dept]) m.joinCodes[dept] = String(100000 + Math.floor(Math.random() * 900000));
-      const existing = c.users[key];
+      const lk0 = this.lmap().get(key), existing = lk0 ? c.users[lk0] : null;
       if (existing && existing.depts.includes(dept)) throw bad(existing.name + ' is already in ' + dept + '.');
       if (existing && existing.depts.length && !this.canUser(actor, existing)) throw new HttpError(403, 'forbidden', 'You cannot change this person.');
-      const u = existing || (c.users[key] = { key, name, depts: [], role: 'member', created: Date.now() });
+      const u = existing || this.newUser(name);
       u.depts.push(dept);
       if (b.pin !== undefined && b.pin !== '') { if (!validPin(String(b.pin))) throw bad('PIN must be 4 to 8 digits.', 'bad_pin'); u.pin = await makePin(String(b.pin)); u.mustChange = true; }
-      this.audit(by, 'Added ' + u.name + ' to ' + dept, { dept, key }); c.dirty.add('users'); await this.save(); return { ok: true };
+      this.bump(dept, by); this.audit(by, 'Added ' + u.name + ' to ' + dept, { dept, key: u.key }); c.dirty.add('users'); await this.save(); return { ok: true };
     }
     const u = c.users[normKey(b.key)];
     if (!u) throw bad('Unknown person.');
     if (!this.canUser(actor, u)) throw new HttpError(403, 'forbidden', 'You cannot change ' + u.name + '.');
     if (op === 'rename') {
-      const nm = clip(b.name, 40).trim(); if (!nm) throw bad('Enter a name.');
-      this.audit(by, 'Renamed ' + u.name + ' to ' + nm, { key: u.key, dept: u.depts[0] }); u.name = nm;
+      const nm = clip(b.name, 40).trim(); if (!nm || !normKey(nm)) throw bad('Enter a name.');
+      const other = this.lmap().get(normKey(nm)); if (other && other !== u.key) throw bad('Someone else already uses that name on the sheets. Each person needs their own.');
+      this.audit(by, 'Renamed ' + u.name + ' to ' + nm + ' (the name used on the sheets)', { key: u.key, dept: u.depts[0] }); await this.relabel(u.key, nm);
     } else if (op === 'remove') {
       if (u.role === 'owner') throw new HttpError(403, 'forbidden', 'The owner cannot be removed.');
-      if (b.dept) { if (!this.canDept(actor, b.dept)) throw new HttpError(403, 'forbidden', 'Not your department.'); u.depts = u.depts.filter((d) => d !== b.dept); if (u.adminDepts) u.adminDepts = u.adminDepts.filter((d) => d !== b.dept); this.audit(by, 'Removed ' + u.name + ' from ' + b.dept, { dept: b.dept, key: u.key }); if (!u.depts.length && u.role === 'member') delete c.users[u.key]; }
+      if (b.dept) { if (!this.canDept(actor, b.dept)) throw new HttpError(403, 'forbidden', 'Not your department.'); u.depts = u.depts.filter((d) => d !== b.dept); this.bump(b.dept, by); if (u.adminDepts) u.adminDepts = u.adminDepts.filter((d) => d !== b.dept); this.audit(by, 'Removed ' + u.name + ' from ' + b.dept, { dept: b.dept, key: u.key }); if (!u.depts.length && u.role === 'member') delete c.users[u.key]; }
       else { if (!sc.all) throw new HttpError(403, 'forbidden', 'Only all-department admins can delete an account.'); delete c.users[u.key]; this.audit(by, 'Deleted ' + u.name, {}); }
     } else if (op === 'setpin') {
       if (!validPin(String(b.pin || ''))) throw bad('PIN must be 4 to 8 digits.', 'bad_pin');
