@@ -214,7 +214,7 @@ export class OneTeam {
     const c = this.cache, m = c.meta;
     if (since && +since === m.rev) return { unchanged: true, rev: m.rev, me: this.meOf(user, sess) };
     const sc = this.scope(user);
-    const users = Object.values(c.users).map((u) => ({ key: u.key, name: u.name, depts: u.depts || [], hasPin: !!u.pin, ...(sc ? { role: u.role || 'member', adminDepts: u.adminDepts || [], invite: u.invite && u.invite.exp > Date.now() ? { code: u.invite.code, exp: u.invite.exp } : null } : {}) }));
+    const users = Object.values(c.users).map((u) => ({ key: u.key, name: u.name, depts: u.depts || [], hasPin: !!u.pin, ...(sc ? { role: u.role || 'member', adminDepts: u.adminDepts || [], invite: u.invite && u.invite.exp > Date.now() && this.canUser(user, u) ? { code: u.invite.code, exp: u.invite.exp } : null } : {}) }));
     const joinCodes = {};
     if (sc) for (const d of Object.keys(m.joinCodes || {})) if (sc.all || sc.depts.includes(d)) joinCodes[d] = m.joinCodes[d];
     const hist = sc ? m.history.filter((h) => sc.all || sc.depts.includes(h.dept)).slice(0, 80) : [];

@@ -375,20 +375,23 @@ function readWorkbook(buf){
 
 /* ---------- Parsing ---------- */
 var YEAR=new Date().getFullYear();
+var MWORD='(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)';
+var DWORD='(?:(?:sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)[a-z]*\\.?,?\\s+)?';
 function parseDateCell(v,defYear){
   var s=String(v==null?'':v).trim();if(!s)return null;var m;
   if((m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/))){return validDate(+m[1],+m[2],+m[3])?{iso:s}:null;}
-  if((m=s.match(/(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?/))||(m=s.match(/(\d{1,2})-(\d{1,2})-(\d{2,4})/))){
+  var sd=s.replace(new RegExp('^'+DWORD,'i'),'').replace(/\s+(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?$/i,'');
+  if((m=sd.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/))||(m=sd.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/))||(m=sd.match(/^(\d{1,2})-(\d{1,2})-(\d{2,4})$/))){
     var a=+m[1],b=+m[2],y=m[3]?+m[3]:(defYear||YEAR);if(y<100)y+=2000;
     if(a>12&&b<=12){var t=a;a=b;b=t;}
     if(a>=1&&a<=12&&b>=1&&b<=31&&validDate(y,a,b))return {iso:mkIso(y,a,b)};
     return null;
   }
-  if((m=s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?/i))){
-    var mo=MONS.indexOf(m[1].toLowerCase())+1,d=+m[2],yy=m[3]?+m[3]:(defYear||YEAR);if(validDate(yy,mo,d))return {iso:mkIso(yy,mo,d)};
+  if((m=sd.match(new RegExp('^('+MWORD+')\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s*(\\d{4}))?$','i')))){
+    var mo=MONS.indexOf(m[1].toLowerCase().slice(0,3))+1,d=+m[2],yy=m[3]?+m[3]:(defYear||YEAR);if(validDate(yy,mo,d))return {iso:mkIso(yy,mo,d)};
   }
-  if((m=s.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:,?\s*(\d{4}))?/i))){
-    var mo2=MONS.indexOf(m[2].toLowerCase())+1,d2=+m[1],y2=m[3]?+m[3]:(defYear||YEAR);if(validDate(y2,mo2,d2))return {iso:mkIso(y2,mo2,d2)};
+  if((m=sd.match(new RegExp('^(\\d{1,2})(?:st|nd|rd|th)?\\s+('+MWORD+')\\.?(?:,?\\s*(\\d{4}))?$','i')))){
+    var mo2=MONS.indexOf(m[2].toLowerCase().slice(0,3))+1,d2=+m[1],y2=m[3]?+m[3]:(defYear||YEAR);if(validDate(y2,mo2,d2))return {iso:mkIso(y2,mo2,d2)};
   }
   var w=s.toLowerCase().match(/^(sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?$/);
   if(w)return {dow:DOWN.indexOf(w[1])};
@@ -404,7 +407,7 @@ function monthYearOf(text,defYear){
     if(!yy){var ym=t.match(/\b(20\d{2})\b/);yy=ym?+ym[1]:null;}return {m:mo,y:yy||defYear,hasYear:!!(m[2]||yy)};}
   return null;
 }
-function isMonthLike(t){t=String(t||'').trim();return /^\d{4}-\d{2}-\d{2}$/.test(t)||/^(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)[a-z]*[\s,.'\-\/]*(\d{2}|\d{4})?$/i.test(t);}
+function isMonthLike(t){t=String(t||'').trim();return /^\d{4}-\d{2}-\d{2}$/.test(t)||new RegExp('^'+MWORD+'\\.?(?:[\\s,.\'\\-\\/]*(?:\\d{2}|\\d{4}))?$','i').test(t);}
 function findMonthYear(aoa,hdrRow,firstCol,prevEnd,sheetName,defYear){
   var texts=[];
   (aoa[hdrRow]||[]).forEach(function(v,c){if(c<firstCol&&v)texts.push(String(v));});
@@ -429,6 +432,7 @@ function findAllHeaders(aoa,sheetName,defYear,onlyRow){
   for(var r=0;r<aoa.length;r++){
     if(onlyRow!=null&&r!==onlyRow)continue;
     var row=aoa[r],cols=headerCols(row,defYear),c=null;
+    if(cols.length&&/^(events?|crew\s*start|mech\.?\s*start|adv\.?\s*start|cancell?ations?)\b/i.test(String(row.slice(0,cols[0].col).filter(function(x){return String(x).trim();})[0]||'').trim()))cols=[];
     while(cols.length>3&&cols[0].iso&&cols[1].iso&&cols[1].iso!==addDays(cols[0].iso,1))cols.shift(); // a month label cell such as Nov-26 stored as a date
     if(cols.length>=3)c={row:r,endRow:r,cols:cols,hasIso:cols.some(function(x){return x.iso;})};
     else{var dn=dayNumCells(row);if(dn)c={row:r,endRow:r,dn:dn,hasIso:false};}
@@ -442,10 +446,36 @@ function findAllHeaders(aoa,sheetName,defYear,onlyRow){
   var prevEnd=-1;
   cands.forEach(function(h,i){
     var firstCol=h.cols?h.cols[0].col:h.dn[0].col;
-    if(h.dn){var my=findMonthYear(aoa,h.row,firstCol,prevEnd,sheetName,defYear);h.cols=datesFromDayNums(h.dn,my);h.inferred=true;h.my=my;}
+    if(h.dn){var my=findMonthYear(aoa,h.row,firstCol,prevEnd,sheetName,defYear);h.cols=datesFromDayNums(h.dn,my);h.inferred=true;h.my=my;
+      var fx=fixMonthByWeekdays(aoa,h,sheetName,my,defYear);if(fx){h.cols=datesFromDayNums(h.dn,fx.my);h.fixNote=fx.note;h.my=fx.my;}else if(fx===false)h.fixNote='weekday';}
     h.prevEnd=prevEnd;h.firstCol=firstCol;prevEnd=h.endRow;
   });
   return cands.filter(function(h){return h.cols&&h.cols.length>=3;});
+}
+var DOWLAB={su:0,sun:0,mo:1,mon:1,tu:2,tue:2,tues:2,we:3,wed:3,wd:3,th:4,thu:4,thur:4,thurs:4,fr:5,fri:5,sa:6,sat:6};
+function dowOfLabel(v){var t=String(v==null?'':v).trim().toLowerCase().replace(/^\d{1,2}\s+/,'').replace(/\.$/,'');return Object.prototype.hasOwnProperty.call(DOWLAB,t)?DOWLAB[t]:null;}
+function dnScore(aoa,h,my){
+  var ds=datesFromDayNums(h.dn,my),by={};ds.forEach(function(d){by[d.col]=d.iso;});
+  var ok=0,tot=0;
+  h.dn.forEach(function(c){var iso=by[c.col],lab=null;
+    for(var r=Math.max(0,h.row-1);r<=h.endRow+2&&lab==null;r++){var v=(aoa[r]||[])[c.col];if(r===h.row&&/^\d{1,2}\s+[a-z]/i.test(String(v||'').trim()))lab=dowOfLabel(v);else if(r!==h.row)lab=dowOfLabel(v);}
+    if(lab==null)return;tot++;if(iso&&dowOf(iso)===lab)ok++;});
+  return {ok:ok,tot:tot};
+}
+// A block's month label can be wrong in the sheet. Trust the weekday row, using the tab name as the tie-breaker.
+function fixMonthByWeekdays(aoa,h,sheetName,my,defYear){
+  var sc=dnScore(aoa,h,my);if(sc.tot<5)return null;
+  var hint=String(sheetName||'').trim().toLowerCase().match(/^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/),hm=hint?MONS.indexOf(hint[1])+1:0;
+  if(sc.ok>=sc.tot*0.85&&(!hm||hm===my.m))return null; /* weekdays agree and the tab name does not object */
+  var best=null;
+  for(var yy=my.y-1;yy<=my.y+1;yy++)for(var mo=1;mo<=12;mo++){
+    if(hm&&mo!==hm)continue;
+    var s2=dnScore(aoa,h,{m:mo,y:yy});
+    if(s2.ok>=s2.tot*0.9){var dist=Math.abs((yy*12+mo)-(my.y*12+my.m));if(!best||dist<best.dist)best={my:{m:mo,y:yy,found:true},dist:dist};}
+  }
+  if(!best)return false;
+  best.note='The month label said '+MONL[my.m-1]+' '+my.y+' but the weekday row and the tab name say '+MONL[best.my.m-1]+' '+best.my.y+'. Used '+MONL[best.my.m-1]+' '+best.my.y+'.';
+  return best;
 }
 function findListHeader(aoa){
   for(var r=0;r<Math.min(aoa.length,15);r++){
@@ -498,6 +528,7 @@ function parseSheet(sheet,defYear){
     heads.forEach(function(h,hi){
       var cols=h.cols,first=h.firstCol!=null?h.firstCol:cols[0].col,dataStart=h.endRow+1,blockEnd=hi+1<heads.length?heads[hi+1].row-1:aoa.length-1;
       if(h.inferred&&hi===0){meta.warnings.push('Columns are day numbers. Dates were worked out as '+MONL[h.my.m-1]+' '+h.my.y+(h.my.found?'':' (month not found on the tab, so the current month was assumed)')+'. Use Advanced if that is wrong.');}
+      if(h.fixNote==='weekday')meta.warnings.push('The block at row '+(h.row+1)+' has dates that do not match its weekday row ('+MONL[h.my.m-1]+' '+h.my.y+'). Check it before importing.');else if(h.fixNote)meta.warnings.push('Block at row '+(h.row+1)+': '+h.fixNote);
       var nameCol=(o.nameCol!=null&&heads.length===1)?o.nameCol:null;
       if(nameCol==null){
         for(var r=Math.max(h.prevEnd+1,0);r<dataStart&&nameCol==null;r++){(aoa[r]||[]).forEach(function(v,c){if(nameCol==null&&c<first&&/^(full name|employee name|name|employee|staff|associate|person|team member|team members|staff name)$/i.test(String(v).trim()))nameCol=c;});}
@@ -1543,7 +1574,7 @@ function viewToday(v){
 }
 
 /* ---------- boot ---------- */
-window.__tsched={cellText:cellText,visAt:visAt,schedDepts:schedDepts,pickVisitor:pickVisitor,parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,openCrewList:openCrewList,renderMain:renderMain,viewTeam:viewTeam,openDayInfo:openDayInfo,deptList:deptList,overWork:overWork,startFor:startFor,eventFor:eventFor,mechStart:mechStart,crewStart:crewStart,importPreview:importPreview,openImportHistory:openImportHistory};
+window.__tsched={isMonthLike:isMonthLike,cellText:cellText,visAt:visAt,schedDepts:schedDepts,pickVisitor:pickVisitor,parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,openCrewList:openCrewList,renderMain:renderMain,viewTeam:viewTeam,openDayInfo:openDayInfo,deptList:deptList,overWork:overWork,startFor:startFor,eventFor:eventFor,mechStart:mechStart,crewStart:crewStart,importPreview:importPreview,openImportHistory:openImportHistory};
 boot();
 })();
 </script>
