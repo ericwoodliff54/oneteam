@@ -165,7 +165,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
-var APP_VERSION='2026-11-29 · One Team · ASO tab, gear settings, Ohio 777';
+var APP_VERSION='2026-12-06 · One Team · remove old departments';
 
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -795,6 +795,7 @@ function openAdminPanel(){
   var h='<div class="card"><div class="small" style="color:var(--brand);font-weight:700;margin-bottom:6px">'+esc(roleLabel(S.me))+'</div><h2>Schedule</h2><div class="small muted" style="margin-bottom:8px">'+(mine.length?mine.map(function(d){var l=L[d];return esc(d)+': '+(l&&l.loadedAt?'updated '+new Date(l.loadedAt).toLocaleDateString()+(l.by?' by '+esc(l.by):''):'no schedule loaded');}).join('<br>'):'')+'</div>'+
     '<button class="btn block" id="adept">Replace '+(G?'department schedules':'my department’s schedule')+'</button><div class="small muted" style="margin:4px 0 0">Pick the full crew schedule file. Only '+(G?'the departments you tick':'<b>'+esc(mine.join(', '))+'</b>')+' change; every other department is left alone.</div></div>'+
     '<div class="card"><h2>Crew</h2><div class="small muted" style="margin-bottom:8px">Add, rename or remove crew members and set their PINs.</div><button class="btn sec block" id="acrew">Crew members</button><button class="btn sec block" id="ajoin" style="margin-top:8px">Join codes</button>'+(G?'<button class="btn sec block" id="aroles" style="margin-top:8px">Administrators</button>':'')+'</div>'+
+    (G&&S.idx.depts.length>1?'<div class="card"><h2>Departments</h2><div class="small muted" style="margin-bottom:8px">Remove a department you no longer use, such as an old copy of the same crew. This deletes its schedule, start times and join code. People keep their accounts and PINs.</div>'+S.idx.depts.map(function(d){return '<div class="row" style="justify-content:space-between;margin:4px 0"><b>'+esc(d)+'</b><button class="btn sec" data-deldept="'+esc(d)+'">Remove</button></div>';}).join('')+'</div>':'')+
     (G?'<div class="card"><h2>Shift codes</h2><div id="codesBox">'+codesEditorHtml(collectCodes(S.data),S.data.codes||{})+'</div><button class="btn sec block" id="savecodes" style="margin-top:8px">Save codes</button></div>':'')+
     '<div class="card"><h2>Recent changes</h2><button class="btn sec block" id="aupd" style="margin-bottom:8px">See all updates</button>'+(log.length?log.map(function(l){return '<div class="small" style="margin:4px 0"><b>'+esc(l.by)+'</b> · '+esc(l.what)+'<div class="muted" style="font-size:11px">'+new Date(l.t).toLocaleString()+'</div></div>';}).join(''):'<div class="small muted">Nothing yet.</div>')+'</div>'+
     '<div class="card"><h2>Security</h2><div class="row"><button class="btn sec" id="achpin" style="flex:1">Change my PIN</button><button class="btn sec" id="alock" style="flex:1">Lock admin tools</button></div></div>';
@@ -802,6 +803,7 @@ function openAdminPanel(){
     root.querySelector('#adept').onclick=openDeptReplace;
     root.querySelector('#acrew').onclick=openCrewList;
     root.querySelector('#ajoin').onclick=openJoinCodes;
+    root.querySelectorAll('[data-deldept]').forEach(function(b){b.onclick=async function(){var d=b.getAttribute('data-deldept');if(!confirm('Remove the department "'+d+'"? Its schedule, crew start times and join code are deleted and this cannot be undone.'))return;if(await doAdmin('/admin/deldept',{dept:d},d+' removed.')){close();render();}};});
     var ar=root.querySelector('#aroles');if(ar)ar.onclick=openRoles;
     root.querySelector('#aupd').onclick=function(){close();S.tab='updates';renderMain();};
     root.querySelector('#achpin').onclick=openChangePin;

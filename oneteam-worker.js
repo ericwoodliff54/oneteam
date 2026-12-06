@@ -321,6 +321,21 @@ export class OneTeam {
       }
       c.dirty.add('users'); await this.save(); return { ok: true };
     }
+    if (path === '/admin/deldept') {
+      // Remove a whole department (its schedule, start times, edits and join code). People keep their accounts and PINs.
+      if (!this.scope(actor).all) throw new HttpError(403, 'forbidden', 'Only all-department admins can remove a department.');
+      const d = b.dept;
+      if (!d || typeof d !== 'string' || d.length > 40 || !(c.layers[d] || m.joinCodes[d] || Object.values(c.users).some((u) => (u.depts || []).includes(d)))) throw bad('That department does not exist.');
+      delete c.layers[d];
+      await this.state.storage.delete('L:' + d);
+      delete m.joinCodes[d];
+      delete m.edits.starts[d];
+      for (const ck of Object.keys(m.edits.cells)) if (ck.slice(ck.indexOf('|') + 1) === d) delete m.edits.cells[ck];
+      for (const u of Object.values(c.users)) { u.depts = (u.depts || []).filter((x) => x !== d); if (u.adminDepts) u.adminDepts = u.adminDepts.filter((x) => x !== d); }
+      c.dirty.add('users');
+      this.audit(by, 'Removed department ' + d, { all: true });
+      await this.save(); return { ok: true };
+    }
     if (path === '/admin/user') return this.userOp(b, actor);
     if (path === '/admin/joincode') {
       deptCheck(b.dept); m.joinCodes[b.dept] = String(100000 + Math.floor(Math.random() * 900000));
