@@ -959,15 +959,19 @@ async function importPreview(depts,fileName,renames,init,prev){
 function openImportHistory(){
   var rl=myRole();if(!rl)return;
   if(!isUnlocked()){promptUnlock().then(function(ok){if(ok)openImportHistory();});return;}
-  var list=(S.data.hist||[]);
-  var body='<div class="small muted" style="margin-bottom:8px">Every import is saved. Undo puts a department back exactly as it was before that import, including crew and manual edits.</div>'+(list.length?list.map(function(h,i){var s=h.summary||{};return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(h.dept)+'</b><span class="small muted">'+esc(fmtWhen(h.t))+'</span></div><div class="small muted">'+(h.kind==='rollback'?'Undo':'Import')+' · '+esc(h.file||'')+' · '+esc(h.by)+'</div>'+(h.kind==='rollback'?'':'<div class="small" style="margin:6px 0">'+(s.changed||0)+' shifts changed'+(s.added?', '+s.added+' added':'')+(s.removed?', '+s.removed+' removed':'')+(s.renamed?', '+s.renamed+' renamed':'')+'</div>')+'<div class="row"><button class="btn sec" data-hv="'+i+'" style="flex:1">See changes</button><button class="btn sec" data-hu="'+i+'" style="flex:1">Undo</button></div></div>';}).join(''):'<div class="card muted small">No imports yet.</div>');
+  var raw=(S.data.hist||[]),groups=[];
+  raw.forEach(function(h){var g=groups.filter(function(x){return x.file===h.file&&x.by===h.by&&x.kind===h.kind&&Math.abs(x.t-h.t)<120000;})[0];if(!g){g={file:h.file,by:h.by,kind:h.kind,t:h.t,items:[]};groups.push(g);}g.items.push(h);});
+  var body='<div class="small muted" style="margin-bottom:8px">Every import is saved. Undo puts each department back exactly as it was before that import, including crew and manual edits.</div>'+(groups.length?groups.map(function(g,i){var s={changed:0,added:0,removed:0,renamed:0};g.items.forEach(function(h){var x=h.summary||{};s.changed+=x.changed||0;s.added+=x.added||0;s.removed+=x.removed||0;s.renamed+=x.renamed||0;});
+    return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(g.items.map(function(h){return h.dept;}).join(' · '))+'</b><span class="small muted">'+esc(fmtWhen(g.t))+'</span></div><div class="small muted">'+(g.kind==='rollback'?'Undo':'Import')+' · '+esc(g.file||'')+' · '+esc(g.by)+'</div>'+(g.kind==='rollback'?'':'<div class="small" style="margin:6px 0">'+s.changed+' shifts changed'+(s.added?', '+s.added+' added':'')+(s.removed?', '+s.removed+' removed':'')+(s.renamed?', '+s.renamed+' renamed':'')+'</div>')+'<div class="row"><button class="btn sec" data-hv="'+i+'" style="flex:1">See changes</button><button class="btn sec" data-hu="'+i+'" style="flex:1">Undo'+(g.items.length>1?' all '+g.items.length:'')+'</button></div></div>';}).join(''):'<div class="card muted small">No imports yet.</div>');
   sheetModal('Import history',body,function(root,close){
     root.onclick=async function(e){
       var v=e.target.closest('[data-hv]'),u=e.target.closest('[data-hu]');
-      if(v){var h=list[+v.getAttribute('data-hv')];try{var r=await adminApi('/admin/history',{id:h.id});sheetModal('Changes · '+h.dept,(r.changes.length?changeRowsHtml(r.changes):'<div class="muted small">No shift changes were recorded for this one.</div>')+(r.renames&&r.renames.length?'<div class="small" style="margin-top:8px"><b>Renamed:</b> '+r.renames.map(function(x){return esc(x.from)+' → '+esc(x.to);}).join(', ')+'</div>':''));}catch(er){toast(er.message||'Could not load.');}}
-      if(u){var h2=list[+u.getAttribute('data-hu')];try{var q=await adminApi('/admin/rollback',{id:h2.id});
-        if(!confirm('Undo this '+(h2.kind==='rollback'?'undo':'import')+' of '+h2.dept+' ('+fmtWhen(h2.t)+')?\n\n'+h2.dept+' goes back to how it was before it.'+(q.later?'\n\n'+q.later+' later change'+(q.later===1?'':'s')+' to this department will also be undone.':'')))return;
-        await adminApi('/admin/rollback',{id:h2.id,confirm:true});await refresh(true);toast('Restored.');close();render();}catch(er2){toast(er2.message||'Could not undo.');}}
+      if(v){var g=groups[+v.getAttribute('data-hv')];try{var html='',rn=[];for(var a=0;a<g.items.length;a++){var r=await adminApi('/admin/history',{id:g.items[a].id});if(r.changes.length)html+=(g.items.length>1?'<h3 style="margin:12px 0 0">'+esc(g.items[a].dept)+'</h3>':'')+changeRowsHtml(r.changes);(r.renames||[]).forEach(function(x){rn.push(x.from+' → '+x.to);});}
+        sheetModal('Changes',(html||'<div class="muted small">No shift changes were recorded for this one.</div>')+(rn.length?'<div class="small" style="margin-top:8px"><b>Renamed:</b> '+rn.map(esc).join(', ')+'</div>':''));}catch(er){toast(er.message||'Could not load.');}}
+      if(u){var g2=groups[+u.getAttribute('data-hu')];try{var later=0;for(var b=0;b<g2.items.length;b++){var q=await adminApi('/admin/rollback',{id:g2.items[b].id});later+=q.later||0;}
+        if(!confirm('Undo this '+(g2.kind==='rollback'?'undo':'import')+' ('+g2.items.map(function(h){return h.dept;}).join(', ')+', '+fmtWhen(g2.t)+')?\n\nEach department goes back to how it was before it.'+(later?'\n\n'+later+' later change'+(later===1?'':'s')+' to these departments will also be undone.':'')))return;
+        for(var c=0;c<g2.items.length;c++)await adminApi('/admin/rollback',{id:g2.items[c].id,confirm:true});
+        await refresh(true);toast('Restored.');close();render();}catch(er2){toast(er2.message||'Could not undo.');}}
     };
   });
 }
@@ -1258,7 +1262,7 @@ function viewToday(v){
 }
 
 /* ---------- boot ---------- */
-window.__tsched={parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,importPreview:importPreview,openImportHistory:openImportHistory};
+window.__tsched={parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,importPreview:importPreview,openImportHistory:openImportHistory};
 boot();
 })();
 </script>

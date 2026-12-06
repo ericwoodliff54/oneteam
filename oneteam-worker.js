@@ -459,7 +459,7 @@ export class OneTeam {
     const added = [...newPeople].filter(([k]) => !oldPeople.has(k)).map(([k, n]) => ({ k, n }));
     const removedK = new Set(removed.map((r) => r.k)), addedK = new Set(added.map((r) => r.k));
     // cell changes
-    const changes = [], editsOver = []; let oldCount = 0, newCount = 0, changed = 0, addedCells = 0, removedCells = 0;
+    const lost = new Map(), changes = [], editsOver = []; let oldCount = 0, newCount = 0, changed = 0, addedCells = 0, removedCells = 0;
     for (const nk of new Set([...old.keys(), ...neu.keys()])) {
       const o = old.get(nk), n = neu.get(nk);
       const days = new Set([...(o ? o.days.keys() : []), ...(n ? n.days.keys() : [])]);
@@ -469,6 +469,7 @@ export class OneTeam {
         if (removedK.has(nk)) { if (ot !== '') removedCells++; continue; }
         if (addedK.has(nk)) { if (nt !== '') addedCells++; continue; }
         if (ot !== nt) {
+          if (ot !== '' && nt === '') lost.set(nk, (lost.get(nk) || 0) + 1);
           changed++; const row = { p: (n || o).name, pk: kmap.get(nk) || nk, k, o: ot, n: nt };
           if (changes.length < limit) changes.push(row);
           if (od && od.edited && editsOver.length < MAX_LIST) editsOver.push(row);
@@ -496,6 +497,9 @@ export class OneTeam {
     const errors = g.dups.map((n) => 'Two rows are named “' + n + '” in ' + dept + '. Give each person their own name on the sheet (for example “' + n + ' J”) and load it again.');
     const alsoIn = [];
     for (const a of added) { const uk = kmap.get(a.k), uu = uk && c.users[uk]; if (uu && (uu.depts || []).some((x) => x !== dept)) alsoIn.push({ name: uu.name, depts: uu.depts.filter((x) => x !== dept) }); }
+    const lostW = [...lost].filter(([, n]) => n >= 5).sort((a, b) => b[1] - a[1]);
+    const lostWarn = lostW.slice(0, 6).map(([nk, n]) => { const nm = (neu.get(nk) || old.get(nk)).name, sim = added.find((a) => nameClose(nm, a.n)); return nm + ' loses ' + n + ' days of shifts but is still in the file.' + (sim ? ' “' + sim.n + '” is new and looks like the same person. If so, spell the name the same on every tab of the sheet.' : ' Check their row on the sheet.'); });
+    if (lostW.length > 6) lostWarn.push((lostW.length - 6) + ' more people lose five or more days of shifts.');
     const prevDates = (L.ranges || []).reduce((acc, r) => [!acc[0] || r[0] < acc[0] ? r[0] : acc[0], !acc[1] || r[1] > acc[1] ? r[1] : acc[1]], [null, null]);
     const warnings = [];
     if (!g.entries.length) warnings.push('No shifts were found in this file for ' + dept + '.');
@@ -503,6 +507,7 @@ export class OneTeam {
     if (oldPeople.size >= 5 && removed.length / oldPeople.size > 0.2) warnings.push('More than 20% of the crew is missing from this file. Is it the right file?');
     if (oldCount >= 20 && changed / oldCount > 0.25) warnings.push('A large share of existing shifts change (' + changed + ' of ' + oldCount + ').');
     if (oldCount >= 40 && newCount < oldCount * 0.6) warnings.push('This file has far fewer shifts (' + newCount + ') than what is loaded now (' + oldCount + ').');
+    warnings.push(...lostWarn);
     if (editsOver.length) warnings.push(editsOver.length + ' manual edit' + (editsOver.length === 1 ? '' : 's') + ' made in the app will be replaced by the file.');
     return {
       ver: (m.deptMeta[dept] || {}).ver || 0, lastBy: (m.deptMeta[dept] || {}).by || null, lastAt: (m.deptMeta[dept] || {}).t || null,
