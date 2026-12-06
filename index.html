@@ -62,6 +62,9 @@ label.f{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:10
 .people-list .d{color:var(--mute);font-size:12px;margin-left:auto;text-align:right}
 .chip{--pc:var(--pc-off);display:inline-block;padding:2px 9px;border-radius:8px;font-weight:700;font-size:12.5px;line-height:1.35;background:var(--c-off);background:color-mix(in srgb,var(--pc) 12%,transparent);color:var(--pc);border:1px solid color-mix(in srgb,var(--pc) 28%,transparent);max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .chip.am{--pc:var(--pc-am)}.chip.mid{--pc:var(--pc-mid)}.chip.pm{--pc:var(--pc-pm)}.chip.night{--pc:var(--pc-night)}.chip.leave{--pc:var(--pc-leave)}.chip.off{--pc:var(--pc-off);font-weight:600}
+.dropov,#dropov{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(37,99,235,.18);backdrop-filter:blur(2px);pointer-events:none}
+#dropov>div{background:var(--card);border:2px dashed var(--brand);border-radius:20px;padding:34px 44px;text-align:center;box-shadow:0 20px 60px rgba(2,6,23,.3)}
+#dropov b{display:block;font-size:20px;color:var(--brand);margin-bottom:6px}#dropov span{font-size:13px;color:var(--mute)}
 .chip.vis{opacity:.62;outline:1px dashed var(--mute);outline-offset:-1px}
 td i.vt{display:block;font-style:normal;font-size:9px;font-weight:700;color:var(--mute);line-height:1.1;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90px}
 tr.vhead td{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);padding:6px 8px 2px;background:transparent;border:0}
@@ -301,7 +304,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
-var APP_VERSION='2026-12-06 · One Team · visiting crew and skipped tabs';
+var APP_VERSION='2026-12-06 · One Team · pick tabs and drag and drop';
 
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -354,7 +357,7 @@ function sheetToAoa(ws){
   return out.map(function(r2){return r2.slice(0,w);});
 }
 /* tabs that are not crew schedules: the code key, the vacation (V) tabs and the event-only tab. Pick a layout in Advanced to load one anyway. */
-function skipTab(n){n=String(n||'').trim();return /^codes?$/i.test(n)||/\sV$/i.test(n)||/^EAA\b/i.test(n);}
+function skipTab(n){n=String(n||'').trim();return /^codes?$/i.test(n)||/^cancellation/i.test(n)||/\sV$/i.test(n)||/^EAA\b/i.test(n);}
 function readWorkbook(buf){
   var wb=XLSX.read(buf,{type:'array'});
   return wb.SheetNames.map(function(n){return {name:n,aoa:sheetToAoa(wb.Sheets[n]),opts:{layout:skipTab(n)?'skip':'auto'}};});
@@ -508,7 +511,7 @@ function parseSheet(sheet,defYear){
       if(!dept)dept=monthSheetName(name)?(heads.length>1?'Group '+(hi+1):'Team'):name;
       dept=deptName(dept);
       if(/^mechs?$/i.test(dept)){meta.warnings.push('Skipped the "'+dept+'" block. It is not a department.');return;}
-      var startCount=0,CSRE=/^(crew\s*start(\s*time)?s?|start\s*times?|crew\s*report|report\s*time)\b/i;
+      var s0=res.starts.length,e0=res.entries.length,startCount=0,CSRE=/^(crew\s*start(\s*time)?s?|start\s*times?|crew\s*report|report\s*time)\b/i;
       function labelRow(r){var row=aoa[r]||[];for(var c=0;c<first;c++){if(CSRE.test(String(row[c]||'').trim()))return true;}return false;}
       var startRow=-1;
       for(var rs=h.row-1;rs>h.prevEnd&&startRow<0;rs--){if(labelRow(rs))startRow=rs;}
@@ -539,6 +542,7 @@ function parseSheet(sheet,defYear){
         if(pinCol!=null&&row[pinCol])res.pins.push({name:pn,pin:String(row[pinCol]).trim()});
         cols.forEach(function(cc){var t=String(row[cc.col]||'').trim();if(t!==''){res.entries.push({person:pn,dept:dept,k:cc.iso||('d'+cc.dow),text:t});}});
       }
+      if(!count&&res.entries.length===e0){res.starts.length=s0;return;} /* a date row with nobody under it, such as a frozen header row at the top of the tab */
       meta.blocks.push({dept:dept,people:count,starts:startCount});
       cols.forEach(function(cc){if(cc.iso){if(!meta.min||cc.iso<meta.min)meta.min=cc.iso;if(!meta.max||cc.iso>meta.max)meta.max=cc.iso;}});
     });
@@ -1012,18 +1016,38 @@ function openRoles(){
 function openDeptReplace(){
   var rl=myRole();if(!rl){return;}var ds=rl.all?null:adminDepts();if(ds&&!ds.length){toast('You are not an admin for any department.');return;}
   var f=document.createElement('input');f.type='file';f.accept='.xlsx,.xlsm,.xls,.csv';
-  f.onchange=function(){var file=f.files[0];if(!file)return;var rd=new FileReader();rd.onload=function(){var sheets;try{sheets=readWorkbook(new Uint8Array(rd.result));}catch(e){toast('That file could not be read.');return;}deptReplaceReview(sheets,file.name,ds);};rd.readAsArrayBuffer(file);};
+  f.onchange=function(){if(f.files[0])importScheduleFile(f.files[0]);};
   f.click();
 }
+function importScheduleFile(file){
+  var rl=myRole();if(!rl){toast('Only administrators can import schedules.');return;}var ds=rl.all?null:adminDepts();if(ds&&!ds.length){toast('You are not an admin for any department.');return;}
+  if(!/\.(xlsx|xlsm|xls|csv)$/i.test(file.name||'')){toast('Drop an Excel file (.xlsx or .xlsm) or a .csv.');return;}
+  var rd=new FileReader();rd.onload=function(){var sheets;try{sheets=readWorkbook(new Uint8Array(rd.result));}catch(e){toast('That file could not be read.');return;}
+    [].slice.call(document.querySelectorAll('.sheetbg')).forEach(function(b){b.remove();});deptReplaceReview(sheets,file.name,ds);};
+  rd.readAsArrayBuffer(file);
+}
+/* drag and drop: drop a schedule file anywhere in the app */
+(function(){
+  var depth=0,ov=null;
+  function hasFiles(e){var t=e.dataTransfer&&e.dataTransfer.types;return !!t&&[].indexOf.call(t,'Files')>=0;}
+  function show(){if(ov)return;ov=document.createElement('div');ov.id='dropov';ov.innerHTML='<div><b>Drop your schedule to import</b><span>Excel (.xlsx, .xlsm) or .csv. You will see a preview before anything changes.</span></div>';document.body.appendChild(ov);}
+  function hide(){depth=0;if(ov){ov.remove();ov=null;}}
+  window.addEventListener('dragenter',function(e){if(!hasFiles(e))return;e.preventDefault();depth++;if(myRole())show();});
+  window.addEventListener('dragover',function(e){if(!hasFiles(e))return;e.preventDefault();});
+  window.addEventListener('dragleave',function(e){if(!hasFiles(e))return;depth=Math.max(0,depth-1);if(!depth)hide();});
+  window.addEventListener('drop',function(e){if(!hasFiles(e))return;e.preventDefault();hide();var f=e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;if(!myRole()){toast('Only administrators can import schedules.');return;}importScheduleFile(f);});
+})();
 function fileCheckHtml(sheets){
   return '<details style="margin:8px 0"><summary>How the file was read</summary>'+sheets.map(function(sh){var sm=summarize(sh),m=sm.r.meta;var cs=m.blocks&&m.blocks.length?'<div class="small"><span class="muted">Crew start times:</span> '+m.blocks.map(function(b){return esc(b.dept)+(b.starts?' ✓ '+b.starts+' days':' <b style="color:#b45309">not found</b>');}).join(' · ')+'</div>':'';return '<div class="card" style="margin:6px 0"><b>'+esc(sh.name)+'</b><div class="small muted">'+esc(sm.txt)+'</div>'+cs+'</div>';}).join('')+'</details>';
 }
-function deptReplaceReview(sheets,fileName,allowed){
+function deptReplaceReview(sheets,fileName,allowed,sel){
+  sheets.forEach(function(sh){if(sh._r===undefined){try{sh._r=parseSheet(sh);}catch(e){sh._r=null;}}});
+  var tabs=sheets.filter(function(sh){var r=sh._r;return r&&r.meta.kind==='dept'&&(r.meta.layout==='grid'||r.meta.layout==='list')&&(r.people.length||r.entries.length);});
+  sel=sel||{};tabs.forEach(function(sh){if(!(sh.name in sel))sel[sh.name]=true;});
   var found={},order=[];
   function G(d){if(!found[d]){found[d]={people:[],seen:{},entries:[],starts:[],dups:[],min:null,max:null,weekly:false};order.push(d);}return found[d];}
   function rng(g,k){if(k.charAt(0)==='d'&&k.length===2){g.weekly=true;return;}if(!g.min||k<g.min)g.min=k;if(!g.max||k>g.max)g.max=k;}
-  sheets.forEach(function(sh){var r;try{r=parseSheet(sh);}catch(e){return;}
-    if(r.meta.kind!=='dept'||(r.meta.layout!=='grid'&&r.meta.layout!=='list'))return;
+  sheets.forEach(function(sh){var r=sh._r;if(!r||tabs.indexOf(sh)<0||!sel[sh.name])return;
     r.people.forEach(function(pp){var g=G(pp.dept),k=normKey(pp.name);if(!g.seen[k]){g.seen[k]=1;g.people.push(pp.name);}});
     (r.dups||[]).forEach(function(x){var g=G(x.dept);if(g.dups.indexOf(x.name)<0)g.dups.push(x.name);});
     r.entries.forEach(function(e){var g=G(e.dept),k=normKey(e.person);if(!g.seen[k]){g.seen[k]=1;g.people.push(e.person);}g.entries.push({person:e.person,k:e.k,text:e.text});rng(g,e.k);});
@@ -1031,10 +1055,15 @@ function deptReplaceReview(sheets,fileName,allowed){
   });
   var mine=order.filter(function(d){return !allowed||allowed.indexOf(d)>=0;}),others=order.filter(function(d){return allowed&&allowed.indexOf(d)<0;});
   var body='<div class="small muted" style="margin-bottom:8px">File: '+esc(fileName)+'</div>';
+  if(tabs.length>1)body+='<div class="card" id="tabpick"><div class="row" style="justify-content:space-between;margin-bottom:4px"><b>Tabs to load</b><span><button class="btn sec" data-tall style="padding:4px 10px;min-height:0">All</button> <button class="btn sec" data-tnone style="padding:4px 10px;min-height:0">None</button></span></div><div class="small muted" style="margin-bottom:6px">Only dates on the ticked tabs are replaced. Untick the months you are not loading.</div>'+tabs.map(function(sh){var m=sh._r.meta;return '<label class="row" style="gap:8px;margin:5px 0"><input type="checkbox" data-tb="'+esc(sh.name)+'"'+(sel[sh.name]?' checked':'')+' style="width:auto;min-height:0"><span><b>'+esc(sh.name)+'</b> <span class="muted small">'+(m.min?esc(fmtShort(m.min))+' – '+esc(fmtShort(m.max)):(m.weekly?'weekly pattern':''))+' · '+m.people+' people</span></span></label>';}).join('')+'</div>';
   if(!mine.length)body+='<div class="banner"><span>No '+(allowed?'data for '+(allowed.length>1?'any of your departments':'your department')+' (<b>'+esc(allowed.join(', '))+'</b>)':'schedule data')+' was found in this file. Departments found: '+esc(order.join(', ')||'none')+'.</span></div>';
   else body+='<div class="small muted" style="margin-bottom:6px">Only the departments ticked below are replaced.'+(others.length?' Other departments in the file ('+esc(others.join(', '))+') are ignored.':'')+'</div>'+mine.map(function(d){var g=found[d];return '<label class="card row" style="gap:10px;align-items:flex-start"><input type="checkbox" data-r="'+esc(d)+'" checked style="width:auto;min-height:0;margin-top:3px"><div><b>'+esc(d)+'</b><div class="small muted">'+g.people.length+' people · '+(g.min?fmtShort(g.min)+' – '+fmtShort(g.max):(g.weekly?'weekly pattern':'no dates'))+' · crew start on '+g.starts.length+' days</div></div></label>';}).join('')+'<div class="small muted" style="margin:6px 0">Days in this date range are replaced for each ticked department, including manual edits in that range. Days outside the range are kept. The crew list becomes the people in the file. PINs are not changed.</div>';
   body+=fileCheckHtml(sheets)+(mine.length?'<button class="btn block" id="rgo">Replace</button>':'');
   sheetModal('Replace department schedule',body,function(root,close){
+    root.querySelectorAll('[data-tb]').forEach(function(cb){cb.onchange=function(){sel[cb.getAttribute('data-tb')]=cb.checked;close();deptReplaceReview(sheets,fileName,allowed,sel);};});
+    var ta=root.querySelector('[data-tall]'),tn=root.querySelector('[data-tnone]');
+    if(ta)ta.onclick=function(){tabs.forEach(function(sh){sel[sh.name]=true;});close();deptReplaceReview(sheets,fileName,allowed,sel);};
+    if(tn)tn.onclick=function(){tabs.forEach(function(sh){sel[sh.name]=false;});close();deptReplaceReview(sheets,fileName,allowed,sel);};
     var go=root.querySelector('#rgo');if(!go)return;
     go.onclick=async function(){
       var picked=[].slice.call(root.querySelectorAll('[data-r]:checked')).map(function(x){return x.getAttribute('data-r');}).filter(function(d){return canDept(d);});
