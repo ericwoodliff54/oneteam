@@ -301,7 +301,7 @@ export class OneTeam {
     if (path === '/admin/cell') {
       deptCheck(b.dept); const key = normKey(b.key), k = String(b.iso || '');
       if (!isIso(k)) throw bad('Bad date.');
-      const u = c.users[key]; if (!u || !(u.depts || []).includes(b.dept)) throw bad('That person is not in ' + b.dept + '.');
+      const u = c.users[key]; if (!u || !((u.depts || []).includes(b.dept) || (b.visit === true && (u.depts || []).length))) throw bad('That person is not in ' + b.dept + '.');
       const ck = key + '|' + b.dept, E = m.edits.cells;
       const oldT = this.effectiveCell(b.dept, key, k);
       if (b.text === null) { if (E[ck]) { delete E[ck][k]; if (!Object.keys(E[ck]).length) delete E[ck]; } this.audit(by, 'Reverted ' + u.name + ' (' + b.dept + ') ' + k, { dept: b.dept, key }); }
@@ -523,13 +523,23 @@ export class OneTeam {
     }
     return cells;
   }
-  crewOnly(dept, g, renames) { // imports never add people: only current crew of this department keep their shifts
-    const c = this.cache, ren = new Map((renames || []).map((r) => [r.key, r.to])), ok = new Set();
-    for (const u of Object.values(c.users)) if ((u.depts || []).includes(dept)) ok.add(normKey(ren.get(u.key) || u.name));
-    if (!ok.size) return Object.assign({}, g, { skipped: [], seed: true }); // a department with no crew yet is set up from its first file
-    const skipped = new Map(), keep = (n) => { const k = normKey(n); if (!k) return false; if (ok.has(k)) return true; if (!skipped.has(k)) skipped.set(k, n); return false; };
-    const out = Object.assign({}, g, { people: g.people.filter(keep), entries: g.entries.filter((e) => keep(e.person)) });
-    out.skipped = [...skipped.values()]; return out;
+  crewOnly(dept, g, renames) { // imports never add people. Crew of this department keep their shifts; crew of another department become visitors on days with a real shift here
+    const c = this.cache, ren = new Map((renames || []).map((r) => [r.key, r.to])), ok = new Set(), elsewhere = new Set();
+    for (const u of Object.values(c.users)) {
+      const nk = normKey(ren.get(u.key) || u.name);
+      if ((u.depts || []).includes(dept)) ok.add(nk); else if ((u.depts || []).length) elsewhere.add(nk);
+    }
+    if (!ok.size) return Object.assign({}, g, { skipped: [], seed: true, visitors: new Map() }); // a department with no crew yet is set up from its first file
+    const real = (t) => { const x = String(t == null ? '' : t).trim(); return x !== '' && x !== '.'; };
+    const skipped = new Map(), visitors = new Map();
+    const entries = g.entries.filter((e) => {
+      const k = normKey(e.person); if (!k) return false;
+      if (ok.has(k)) return true;
+      if (elsewhere.has(k)) { if (!isIso(e.k) || !real(e.text)) return false; const v = visitors.get(k) || { name: e.person, days: 0 }; v.days++; visitors.set(k, v); return true; }
+      if (!skipped.has(k)) skipped.set(k, e.person); return false;
+    });
+    for (const p of g.people) { const k = normKey(p); if (k && !ok.has(k) && !elsewhere.has(k) && !skipped.has(k)) skipped.set(k, p); }
+    return Object.assign({}, g, { people: g.people.filter((n) => ok.has(normKey(n))), entries, skipped: [...skipped.values()], visitors });
   }
   diffImport(dept, g, renames, limit) {
     g = this.crewOnly(dept, g, renames);
@@ -555,7 +565,7 @@ export class OneTeam {
     for (const u of Object.values(c.users)) if ((u.depts || []).includes(dept)) { const to = ren.get(u.key), lab = to || u.name; oldPeople.set(normKey(lab), lab); kmap.set(normKey(lab), u.key); }
     for (const [lk, uk] of this.lmap()) if (!kmap.has(lk)) kmap.set(lk, uk);
     const newPeople = new Map();
-    for (const nm of g.people.concat(g.entries.map((e) => e.person))) { const k = normKey(nm); if (k && !newPeople.has(k)) newPeople.set(k, nm); }
+    for (const nm of g.people.concat(g.entries.map((e) => e.person))) { const k = normKey(nm); if (k && !newPeople.has(k) && !(g.visitors && g.visitors.has(k))) newPeople.set(k, nm); }
     const removed = [...oldPeople].filter(([k]) => !newPeople.has(k)).map(([k, n]) => ({ k, n }));
     const added = [...newPeople].filter(([k]) => !oldPeople.has(k)).map(([k, n]) => ({ k, n }));
     const removedK = new Set(removed.map((r) => r.k)), addedK = new Set(added.map((r) => r.k));
@@ -605,6 +615,7 @@ export class OneTeam {
     const warnings = [];
     if (!g.entries.length) warnings.push('No shifts were found in this file for ' + dept + '.');
     if (g.skipped.length) warnings.push(g.skipped.length + (g.skipped.length === 1 ? ' name in the file is' : ' names in the file are') + ' not on the ' + dept + ' crew and ' + (g.skipped.length === 1 ? 'was' : 'were') + ' skipped: ' + g.skipped.slice(0, 8).join(', ') + (g.skipped.length > 8 ? '…' : '') + '. Admins add new crew from Admin tools.');
+    if (g.visitors && g.visitors.size) warnings.push('Visiting from their home department (' + g.visitors.size + '): ' + [...g.visitors.values()].slice(0, 8).map((v) => v.name + ' ' + v.days + (v.days === 1 ? ' day' : ' days')).join(', ') + (g.visitors.size > 8 ? '…' : '') + '. These days belong to ' + dept + ' while they are here and replace their home schedule on those dates.');
     if (removed.length) warnings.push(removed.length + (removed.length === 1 ? ' crew member is' : ' crew members are') + ' not in this file, so their shifts on these dates are cleared. They stay on the crew.');
     if (oldPeople.size >= 5 && removed.length / oldPeople.size > 0.2) warnings.push('More than 20% of the crew is missing from this file. Is it the right file?');
     if (oldCount >= 20 && changed / oldCount > 0.25) warnings.push('A large share of existing shifts change (' + changed + ' of ' + oldCount + ').');
@@ -614,7 +625,7 @@ export class OneTeam {
     return {
       ver: (m.deptMeta[dept] || {}).ver || 0, lastBy: (m.deptMeta[dept] || {}).by || null, lastAt: (m.deptMeta[dept] || {}).t || null,
       range: { min: g.min, max: g.max }, prevRange: { min: prevDates[0], max: prevDates[1] },
-      errors, alsoIn, people: { before: oldPeople.size, after: newPeople.size }, added: added.map((x) => x.n), skipped: g.skipped, removed: removed.map((x) => x.n), suggestions,
+      errors, alsoIn, visiting: g.visitors ? [...g.visitors.values()] : [], people: { before: oldPeople.size, after: newPeople.size }, added: added.map((x) => x.n), skipped: g.skipped, removed: removed.map((x) => x.n), suggestions,
       shifts: { before: oldCount, after: newCount, changed, addedCells, removedCells },
       changes, changesTotal: changed, editsOver, startChanges, warnings, noChange: !changed && !startChanges.length && !added.length && !removed.length && !editsOver.length,
     };
