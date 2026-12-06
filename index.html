@@ -293,7 +293,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
-var APP_VERSION='2026-12-06 · One Team · pencil edit button';
+var APP_VERSION='2026-12-06 · One Team · events per day on My schedule';
 
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -649,6 +649,8 @@ function openDayInfo(d,depts){
 }
 function todayNotes(d,dp){var ns=notesFor(d,dp),adm=isAnyAdmin();if(!ns.length&&!adm&&!eventFor(dp,d))return '';
   return (eventFor(dp,d)?'<div class="small" style="margin:2px 0"><span class="pill">Event</span> <b>'+esc(eventFor(dp,d))+'</b></div>':'')+'<div style="margin:4px 0 8px">'+ns.map(function(n){return '<div style="margin:4px 0;padding:6px 8px;border-left:3px solid var(--gold);white-space:pre-wrap">'+esc(n.text)+'<div class="small muted">'+esc(n.by)+'</div></div>';}).join('')+'<button class="btn sec" data-tn="'+esc(dp)+'" style="min-height:32px;padding:0 10px;font-size:12px">'+(ns.length?'Edit notes':'Add a note')+'</button></div>';}
+function evDepts(u){var a=u.depts.slice();if(S.user&&u.key===S.user.key&&isAnyAdmin())adminDepts().forEach(function(d){if(a.indexOf(d)<0)a.push(d);});return a;}
+function eventLines(u,d){var ds=evDepts(u),h='';ds.forEach(function(dp){var e=eventFor(dp,d);if(e)h+='<div class="small" style="margin-top:4px"><span class="pill">Event</span> <b>'+esc(e)+'</b>'+(ds.length>1?' <span class="dept">'+esc(dp)+'</span>':'')+'</div>';});return h;}
 function eventFor(dept,iso){var m=S.idx.starts,k1=dept+'|e'+iso;if(m.has(k1))return m.get(k1);return m.get(dept+'|ed'+dowOf(iso))||'';}
 function mechStart(dept,iso){var m=S.idx.starts,k1=dept+'|m'+iso;if(m.has(k1))return m.get(k1);return m.get(dept+'|md'+dowOf(iso))||'';}
 function startFor(dp,d,tx){if(!tx||!isWorking(tx))return '';return shiftTok(tx)==='PF'?mechStart(dp,d):crewStart(dp,d);}
@@ -1277,7 +1279,7 @@ function openDay(u,d,el){
   });
   body+='<div id="dnotes"></div><button class="btn sec block" id="dfull">See full crew schedule</button>';
   sheetModal(fmtDay(d),body,function(root,close){
-    drawDeptNotes(root.querySelector('#dnotes'),d,u.depts,true);
+    drawDeptNotes(root.querySelector('#dnotes'),d,evDepts(u),true);
     root.querySelector('#dfull').onclick=function(){close();S.tab='team';S.weekStart=clampWeek(mondayOf(d));renderMain();window.scrollTo(0,0);};
   },function(){if(el)el.classList.remove('sel');});
 }
@@ -1295,7 +1297,7 @@ function weekHtml(u,nav){
   days.forEach(function(d){
     var p=isoParts(d),shown=u.depts.map(function(dp){return {dp:dp,tx:cellText(u.key,dp,d)};});
     var working=shown.filter(function(s){return s.tx&&isWorking(s.tx);}),list=working.length?working:[shown.find(function(s){return s.tx&&!isOff(s.tx);})||shown.find(function(s){return s.tx;})||{dp:u.depts[0],tx:''}];
-    h+='<div class="day'+(d===t?' today':'')+'" data-d="'+d+'"><div class="dt"><div class="w">'+DOWS[dowOf(d)]+'</div><div class="n">'+p.d+'</div>'+(anyNotes(d,u.depts)?'<span class="nd">●</span>':'')+'</div><div class="shifts">'+list.map(function(s){return '<div>'+chip(s.tx,'Off',overWork(u.key,d,s.tx))+(codeLabel(s.tx)?'<span class="dept">'+esc(codeLabel(s.tx))+'</span>':'')+(startFor(s.dp,d,s.tx)?'<span class="st">'+(shiftTok(s.tx)==='PF'?'Mech':'Crew')+' start '+esc(startFor(s.dp,d,s.tx))+'</span>':'')+(u.depts.length>1&&s.tx&&!isOff(s.tx)?'<span class="dept">'+esc(s.dp)+'</span>':'')+'</div>';}).join('')+'</div></div>';
+    h+='<div class="day'+(d===t?' today':'')+'" data-d="'+d+'"><div class="dt"><div class="w">'+DOWS[dowOf(d)]+'</div><div class="n">'+p.d+'</div>'+((anyNotes(d,evDepts(u))||evDepts(u).some(function(x){return eventFor(x,d);}))?'<span class="nd">●</span>':'')+'</div><div class="shifts">'+list.map(function(s){return '<div>'+chip(s.tx,'Off',overWork(u.key,d,s.tx))+(codeLabel(s.tx)?'<span class="dept">'+esc(codeLabel(s.tx))+'</span>':'')+(startFor(s.dp,d,s.tx)?'<span class="st">'+(shiftTok(s.tx)==='PF'?'Mech':'Crew')+' start '+esc(startFor(s.dp,d,s.tx))+'</span>':'')+(u.depts.length>1&&s.tx&&!isOff(s.tx)?'<span class="dept">'+esc(s.dp)+'</span>':'')+'</div>';}).join('')+eventLines(u,d)+'</div></div>';
   });
   return h;
 }
@@ -1305,7 +1307,7 @@ function monthHtml(u){
   for(var i=0;i<42;i++){
     var d=addDays(first,i),dp=isoParts(d);if(i>=35&&dp.m!==p.m)break;
     var out=dp.m!==p.m,txs=u.depts.map(function(x){return {dp:x,tx:cellText(u.key,x,d)};}).filter(function(x){return x.tx;}).sort(function(a,b){return (isOff(a.tx)?1:0)-(isOff(b.tx)?1:0);});
-    h+='<div class="c'+(out?' out':'')+(d===t?' today':'')+'" data-d="'+d+'"><div class="n">'+dp.d+'</div>'+(anyNotes(d,u.depts)?'<span class="nd">●</span>':'')+txs.slice(0,2).map(function(x){var cs=startFor(x.dp,d,x.tx);return '<span class="chip '+chipClass(x.tx)+' '+overWork(u.key,d,x.tx)+'"><span class="cc">'+esc(shortTime(x.tx))+'</span>'+(cs?'<span class="ct">'+esc(cs)+'</span>':'')+'</span>';}).join('')+'</div>';
+    h+='<div class="c'+(out?' out':'')+(d===t?' today':'')+'" data-d="'+d+'"><div class="n">'+dp.d+'</div>'+((anyNotes(d,evDepts(u))||evDepts(u).some(function(x){return eventFor(x,d);}))?'<span class="nd">●</span>':'')+txs.slice(0,2).map(function(x){var cs=startFor(x.dp,d,x.tx);return '<span class="chip '+chipClass(x.tx)+' '+overWork(u.key,d,x.tx)+'"><span class="cc">'+esc(shortTime(x.tx))+'</span>'+(cs?'<span class="ct">'+esc(cs)+'</span>':'')+'</span>';}).join('')+'</div>';
   }
   return h+'</div>';
 }
@@ -1316,7 +1318,7 @@ function viewTeam(v){
   var ix=S.idx,t=todayIso(),nav=canNav();if(!nav)S.tview='week';var mo=S.tview==='month';if(mo&&!S.monthStart)S.monthStart=S.weekStart.slice(0,8)+'01';var days=mo?monthDays(S.monthStart):weekDays(S.weekStart);
   var h='<div class="filters">'+['All'].concat(ix.depts).map(function(d){return '<button data-dept="'+esc(d)+'" class="'+(S.dept===d?'on':'')+'">'+esc(d)+'</button>';}).join('')+'</div>';
   var eds=adminDepts();if(!eds.length)S.edit=false;
-  h+='<div class="row" style="margin-bottom:10px"><input type="search" id="tq" placeholder="Search people" value="'+esc(S.q)+'" style="flex:1">'+''+'</div>'+(nav?'<div class="row" style="justify-content:flex-end;margin-bottom:8px"><div class="seg"><button data-tv="week" class="'+(mo?'':'on')+'">Week</button><button data-tv="month" class="'+(mo?'on':'')+'">Month</button></div></div>':'')+(S.edit?'<div class="banner"><span>Editing. Tap a shift, start time or event to change it, or a name to manage that person. Tap the pencil when you are done. You can edit: <b>'+esc(eds.join(', '))+'</b>.</span></div>':'')+weekNav(mo?MONL[isoParts(S.monthStart).m-1]+' '+isoParts(S.monthStart).y:rangeLabel(S.weekStart),nav);
+  h+='<div class="row" style="margin-bottom:10px"><input type="search" id="tq" placeholder="Search people" value="'+esc(S.q)+'" style="flex:1;min-width:0">'+(nav?'<div class="seg" style="flex:none"><button data-tv="week" class="'+(mo?'':'on')+'">Week</button><button data-tv="month" class="'+(mo?'on':'')+'">Month</button></div>':'')+'</div>'+(S.edit?'<div class="banner"><span>Editing. Tap a shift, start time or event to change it, or a name to manage that person. Tap the pencil when you are done. You can edit: <b>'+esc(eds.join(', '))+'</b>.</span></div>':'')+weekNav(mo?MONL[isoParts(S.monthStart).m-1]+' '+isoParts(S.monthStart).y:rangeLabel(S.weekStart),nav);
   h+='<div class="tablewrap"><table class="grid'+(mo?' mo':'')+'"><thead><tr><th class="name">Name</th>'+days.map(function(d){return '<th class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+'">'+DOWS[dowOf(d)]+'<span class="dn">'+isoParts(d).d+'</span>'+(anyNotes(d,S.dept==='All'?null:[S.dept])?'<span class="nd" title="Has notes">●</span>':'')+'</th>';}).join('')+'</tr></thead><tbody id="tbody"></tbody></table></div><div class="small muted" style="margin-top:8px">'+(S.edit?'':(mo?'Swipe sideways to see the whole month. ':'')+'Tap a name to see their full schedule.')+'</div>'+legendHtml();
   v.innerHTML=h;
   if(eds.length){var wn=v.querySelector('.weeknav');if(wn){var pb=document.createElement('button');pb.id='editToggle';pb.className=S.edit?'on':'';pb.setAttribute('aria-label',S.edit?'Finish editing':'Edit schedule');pb.title=S.edit?'Finish editing':'Edit schedule';pb.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';wn.appendChild(pb);}}
@@ -1329,7 +1331,7 @@ function viewTeam(v){
       if(any>1)rows+='<tr class="deptgap"><td colspan="'+(days.length+1)+'"></td></tr>';
       rows+='<tr class="deptrow"><td colspan="'+(days.length+1)+'"><span class="dl">'+esc(dp)+'<i>'+ppl.length+' people</i></span></td></tr>';
       var ce=S.edit&&canDept(dp),cc=ce;
-      if(cc||days.some(function(d){return eventFor(dp,d);}))rows+='<tr class="startrow evrow"><td class="name" style="cursor:default;font-weight:600;color:var(--mute)">Events</td>'+days.map(function(d){var c=eventFor(dp,d);return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(S.edit&&cc?' ed':'')+'" data-ev="'+esc(dp)+'|'+d+'">'+(c?'<span class="ev" title="'+esc(c)+'">'+esc(c)+'</span>':(cc?'<span class="muted">+</span>':''))+'</td>';}).join('')+'</tr>';
+      if(cc)rows+='<tr class="startrow evrow"><td class="name" style="cursor:default;font-weight:600;color:var(--mute)">Events</td>'+days.map(function(d){var c=eventFor(dp,d);return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(S.edit&&cc?' ed':'')+'" data-ev="'+esc(dp)+'|'+d+'">'+(c?'<span class="ev" title="'+esc(c)+'">'+esc(c)+'</span>':(cc?'<span class="muted">+</span>':''))+'</td>';}).join('')+'</tr>';
       if(cc||days.some(function(d){return crewStart(dp,d);}))rows+='<tr class="startrow"><td class="name" style="cursor:default;font-weight:600;color:var(--mute)">Crew start</td>'+days.map(function(d){var c=crewStart(dp,d);return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(S.edit&&cc?' ed':'')+'"'+(cc?' data-s="'+esc(dp)+'|'+d+'"':'')+'>'+(c?'<span class="st" style="margin:0">'+esc(c)+'</span>':(cc?'<span class="muted">+</span>':''))+'</td>';}).join('')+'</tr>';
       if(cc||days.some(function(d){return mechStart(dp,d);}))rows+='<tr class="startrow"><td class="name" style="cursor:default;font-weight:600;color:var(--mute)">Mech start</td>'+days.map(function(d){var c=mechStart(dp,d);return '<td class="'+(d===t?'today':'')+(mo&&dowOf(d)===0?' sun':'')+(S.edit&&cc?' ed':'')+'"'+(cc?' data-ms="'+esc(dp)+'|'+d+'"':'')+'>'+(c?'<span class="st" style="margin:0">'+esc(c)+'</span>':(cc?'<span class="muted">+</span>':''))+'</td>';}).join('')+'</tr>';
       var tl=canTally(dp)&&!q;
@@ -1354,7 +1356,7 @@ function viewTeam(v){
   v.querySelector('tbody').onclick=function(e){
     var c=e.target.closest('[data-c]');if(c){var q=c.getAttribute('data-c'),i2=q.lastIndexOf('|');editCell(q.slice(0,i2),q.slice(i2+1),function(){viewTeam(v);});return;}
     var st=e.target.closest('[data-s]');if(st){var q2=st.getAttribute('data-s'),j=q2.lastIndexOf('|');editStart(q2.slice(0,j),q2.slice(j+1),function(){viewTeam(v);});return;}
-    var evc=e.target.closest('[data-ev]');if(evc){var q5=evc.getAttribute('data-ev'),j5=q5.lastIndexOf('|'),dp5=q5.slice(0,j5),d5=q5.slice(j5+1);if(S.edit&&canDept(dp5))editStart(dp5,d5,function(){viewTeam(v);},'event');else openDayInfo(d5,[dp5]);return;}
+    var evc=e.target.closest('[data-ev]');if(evc){var q5=evc.getAttribute('data-ev'),j5=q5.lastIndexOf('|'),dp5=q5.slice(0,j5),d5=q5.slice(j5+1);if(S.edit&&canDept(dp5))editStart(dp5,d5,function(){viewTeam(v);},'event');return;}
     var ms=e.target.closest('[data-ms]');if(ms){var q4=ms.getAttribute('data-ms'),j4=q4.lastIndexOf('|');editStart(q4.slice(0,j4),q4.slice(j4+1),function(){viewTeam(v);},'mech');return;}
     var mm=e.target.closest('[data-m]');if(mm){var q3=mm.getAttribute('data-m'),j3=q3.indexOf('|');openCrewEdit(q3.slice(0,j3),q3.slice(j3+1),function(){viewTeam(v);});return;}
     var dd=e.target.closest('[data-day]');if(dd){var dv=dd.getAttribute('data-day').split('|');openDayInfo(dv[0],[dv[1]]);return;}
