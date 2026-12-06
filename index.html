@@ -688,9 +688,9 @@ function deptList(ix,d){var o=(S.data&&S.data.order&&S.data.order[d])||[],pos={}
 /* ---------- Daily tally + day notes ---------- */
 function shiftTok(t){var k=String(t||'').trim().toUpperCase().split(/[\s\/\-–—:(,]+/)[0];if(/^[ABC][1-3]$/.test(k))return k.charAt(0);if(/^X[1-3]$/.test(k))return 'X';return k;} /* A1-A3 are watch A, X1/X2 are crew; BC covers both B and C */
 function dayTally(dp,d){
-  var x=0,a=0,b=0,c=0;
-  deptPeople(dp,d).forEach(function(p){var k=shiftTok(cellText(p.key,dp,d));if(k==='X')x++;else if(k==='A')a++;else if(k==='B')b++;else if(k==='C')c++;else if(k==='BC'){b++;c++;}});
-  var w=a+b+c>0;return {x:x,a:a,b:b,c:c,crew:x+1,hasW:w,flag:w&&(a!==1||b!==1||c!==1)};
+  var x=0,a=0,b=0,c=0,crew=0; /* crew follows the sheet's Crew row: whole cells X, B, BC and T */
+  deptPeople(dp,d).forEach(function(p){var raw=String(cellText(p.key,dp,d)||'').trim().toUpperCase();if(raw==='X'||raw==='B'||raw==='BC'||raw==='T')crew++;var k=shiftTok(cellText(p.key,dp,d));if(k==='X')x++;else if(k==='A')a++;else if(k==='B')b++;else if(k==='C')c++;else if(k==='BC'){b++;c++;}});
+  var w=a+b+c>0;return {x:x,a:a,b:b,c:c,crew:crew,hasW:w,flag:w&&(a!==1||b!==1||c!==1)};
 }
 function canTally(dp){var r=myRole();return !!r&&(r.all||r.depts.indexOf(dp)>=0);}
 function isAnyAdmin(){return !!myRole();}
@@ -1592,7 +1592,7 @@ function viewToday(v){
 }
 
 /* ---------- boot ---------- */
-window.__tsched={isMonthLike:isMonthLike,cellText:cellText,visAt:visAt,schedDepts:schedDepts,pickVisitor:pickVisitor,parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,openCrewList:openCrewList,renderMain:renderMain,viewTeam:viewTeam,openDayInfo:openDayInfo,deptList:deptList,overWork:overWork,startFor:startFor,eventFor:eventFor,mechStart:mechStart,crewStart:crewStart,importPreview:importPreview,openImportHistory:openImportHistory};
+window.__tsched={dayTally:dayTally,isMonthLike:isMonthLike,cellText:cellText,visAt:visAt,schedDepts:schedDepts,pickVisitor:pickVisitor,parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,openCrewList:openCrewList,renderMain:renderMain,viewTeam:viewTeam,openDayInfo:openDayInfo,deptList:deptList,overWork:overWork,startFor:startFor,eventFor:eventFor,mechStart:mechStart,crewStart:crewStart,importPreview:importPreview,openImportHistory:openImportHistory};
 boot();
 })();
 </script>
