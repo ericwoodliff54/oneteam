@@ -343,8 +343,74 @@ export class OneTeam {
       const rec = await this.state.storage.get('H:' + h.id);
       return { ok: true, entry: h, changes: rec ? rec.changes : [], renames: rec ? rec.renames : [] };
     }
+    if (path === '/admin/roster') {
+      if (!this.scope(actor).all) throw new HttpError(403, 'forbidden', 'Only all-department admins can replace the crew list.');
+      const src = b.depts && typeof b.depts === 'object' ? b.depts : {};
+      const dn = Object.keys(src); if (!dn.length || dn.length > 20) throw bad('No departments in the crew list.');
+      const want = new Map();
+      for (const d of dn) {
+        if (!d || d.length > 40 || !Array.isArray(src[d]) || src[d].length > 400) throw bad('Bad crew list for ' + d + '.');
+        for (const raw of src[d]) { const n = clip(String(raw), 40).trim(), k = normKey(n); if (!k) continue; const w = want.get(k) || { name: n, depts: [] }; if (!w.depts.includes(d)) w.depts.push(d); want.set(k, w); }
+      }
+      const adm = []; const warnings = [];
+      for (const raw of (Array.isArray(b.admins) ? b.admins : []).slice(0, 100)) { const k = normKey(clip(String(raw), 40)); if (!k) continue; if (!want.has(k)) { warnings.push(clip(String(raw), 40) + ' is listed as an administrator but is not on any department list, so was skipped.'); continue; } if (!adm.includes(k)) adm.push(k); }
+      const allAdm = []; for (const raw of (Array.isArray(b.allAdmins) ? b.allAdmins : []).slice(0, 50)) { const k = normKey(clip(String(raw), 40)); if (!k) continue; if (!want.has(k)) { warnings.push(clip(String(raw), 40) + ' is listed as an all-department administrator but is not on any department list, so was skipped.'); continue; } if (!allAdm.includes(k) && !adm.includes(k)) allAdm.push(k); }
+      const lm = this.lmap(), keep = [], add = [], remove = [];
+      for (const [k, w] of want) { const uk = lm.get(k); if (uk && c.users[uk]) keep.push({ key: uk, k, w }); else add.push({ k, w }); }
+      const keptKeys = new Set(keep.map((x) => x.key));
+      for (const u of Object.values(c.users)) if (!keptKeys.has(u.key) && u.role !== 'owner') remove.push(u);
+      const owner = Object.values(c.users).find((u) => u.role === 'owner');
+      if (owner && !keptKeys.has(owner.key)) warnings.push('The owner (' + owner.name + ') is not on any list; the owner account is kept without a department.');
+      const perDept = {};
+      for (const d of dn) { const names = [...want.values()].filter((w) => w.depts.includes(d)).map((w) => w.name); const before = Object.values(c.users).filter((u) => (u.depts || []).includes(d)); const wk = new Set(names.map(normKey)); perDept[d] = { total: names.length, added: names.filter((n) => !lm.get(normKey(n))).length, removed: before.filter((u) => !wk.has(normKey(u.name))).length }; }
+      const multi = [...want.values()].filter((w) => w.depts.length > 1).map((w) => w.name + ' (' + w.depts.join(' + ') + ')');
+      const adminList = adm.concat(allAdm).map((k) => want.get(k).name), allAdminList = allAdm.map((k) => want.get(k).name);
+      const plan = { perDept, keep: keep.length, add: add.length, remove: remove.map((u) => u.name), admins: adminList, allAdmins: allAdminList, multi, warnings };
+      if (b.dryRun) return { ok: true, plan };
+      const snapUsers = JSON.parse(JSON.stringify(c.users)), snapLayers = {};
+      for (const d of Object.keys(c.layers)) snapLayers[d] = JSON.parse(JSON.stringify(c.layers[d]));
+      const snapMem = { cells: JSON.parse(JSON.stringify(m.edits.cells)), starts: JSON.parse(JSON.stringify(m.edits.starts)) };
+      const gone = new Set(); const dropFrom = {}; // dept -> Set(label keys no longer there)
+      for (const u of Object.values(c.users)) for (const d of u.depts || []) { const w = want.get(normKey(u.name)); if (!w || !w.depts.includes(d)) (dropFrom[d] = dropFrom[d] || new Set()).add(normKey(u.name)); }
+      for (const u of remove) { gone.add(u.key); await this.invalidateSessions(u.key); delete c.users[u.key]; }
+      for (const x of keep) { const u = c.users[x.key]; u.depts = x.w.depts.slice(); u.name = u.name || x.w.name; }
+      const lm2 = this.lmap();
+      for (const x of add) { const u = this.newUser(x.w.name); u.depts = x.w.depts.slice(); lm2.set(x.k, u.key); }
+      if (owner && !keptKeys.has(owner.key)) owner.depts = [];
+      for (const u of Object.values(c.users)) { if (u.role === 'owner') continue; if (u.role !== 'member') { u.role = 'member'; u.adminDepts = []; } }
+      for (const k of adm) { const u = c.users[lm2.get(k)]; if (!u || u.role === 'owner') continue; u.role = 'deptadmin'; u.adminDepts = want.get(k).depts.slice(); await this.invalidateSessions(u.key, true); }
+      for (const k of allAdm) { const u = c.users[lm2.get(k)]; if (!u || u.role === 'owner') continue; u.role = 'admin'; u.adminDepts = []; await this.invalidateSessions(u.key, true); }
+      for (const d of Object.keys(c.layers)) {
+        const L = c.layers[d], dr = dropFrom[d]; if (!dr || !dr.size) continue;
+        L.entries = (L.entries || []).filter((e) => !dr.has(normKey(e.person || '')));
+        L.starts = (L.starts || []).filter((e) => !dr.has(normKey(e.person || '')));
+        c.dirty.add('L:' + d);
+      }
+      for (const d of dn) if (!m.joinCodes[d]) m.joinCodes[d] = String(100000 + Math.floor(Math.random() * 900000));
+      for (const d of Object.keys(c.layers)) this.bump(d, by);
+      const id = Date.now().toString(36) + rand(3);
+      await this.saveHistory({ id, dept: 'All departments', t: Date.now(), by, kind: 'roster', file: 'Crew list replaced', summary: { changed: 0, added: add.length, removed: remove.length, renamed: 0, starts: 0 } }, { id, dept: 'All departments', roster: { users: snapUsers, layers: snapLayers, edits: snapMem, joinCodes: JSON.parse(JSON.stringify(m.joinCodes)) }, changes: [], renames: [] });
+      this.audit(by, 'Replaced the crew list: ' + keep.length + ' kept, ' + add.length + ' added, ' + remove.length + ' removed; ' + adminList.length + ' administrators', {});
+      c.dirty.add('users'); await this.save(); return { ok: true, plan };
+    }
     if (path === '/admin/rollback') {
       const h = m.history.find((x) => x.id === b.id); if (!h) throw bad('That import is no longer available.');
+      if (h.kind === 'roster') {
+        if (!this.scope(actor).all) throw new HttpError(403, 'forbidden', 'Only all-department admins can undo a crew list change.');
+        const rr = await this.state.storage.get('H:' + h.id); if (!rr || !rr.roster) throw bad('That change cannot be undone.');
+        if (!b.confirm) return { ok: true, later: m.history.filter((x) => x.t > h.t).length, entry: h };
+        const cur = JSON.parse(JSON.stringify(c.users));
+        for (const k of Object.keys(c.users)) delete c.users[k];
+        Object.assign(c.users, rr.roster.users);
+        for (const d of Object.keys(rr.roster.layers)) { c.layers[d] = rr.roster.layers[d]; c.dirty.add('L:' + d); this.bump(d, by); }
+        m.edits.cells = rr.roster.edits.cells; m.edits.starts = rr.roster.edits.starts;
+        const sess = await this.state.storage.list({ prefix: 'S:' });
+        for (const [k, v] of sess) if (!c.users[v.key]) await this.state.storage.delete(k);
+        const nid = Date.now().toString(36) + rand(3);
+        await this.saveHistory({ id: nid, dept: 'All departments', t: Date.now(), by, kind: 'rollback', file: 'Undo of crew list change', summary: { changed: 0, added: 0, removed: 0, renamed: 0, starts: 0 } }, { id: nid, dept: 'All departments', roster: { users: cur, layers: rr.roster.layers, edits: rr.roster.edits, joinCodes: rr.roster.joinCodes }, changes: [], renames: [] });
+        this.audit(by, 'Undid the crew list replacement', {});
+        c.dirty.add('users'); await this.save(); return { ok: true };
+      }
       deptCheck(h.dept);
       const rec = await this.state.storage.get('H:' + h.id); if (!rec || !rec.snap) throw bad('That import cannot be undone.');
       const later = m.history.filter((x) => x.dept === h.dept && x.t > h.t).length;
@@ -431,7 +497,16 @@ export class OneTeam {
     }
     return cells;
   }
+  crewOnly(dept, g, renames) { // imports never add people: only current crew of this department keep their shifts
+    const c = this.cache, ren = new Map((renames || []).map((r) => [r.key, r.to])), ok = new Set();
+    for (const u of Object.values(c.users)) if ((u.depts || []).includes(dept)) ok.add(normKey(ren.get(u.key) || u.name));
+    if (!ok.size) return Object.assign({}, g, { skipped: [], seed: true }); // a department with no crew yet is set up from its first file
+    const skipped = new Map(), keep = (n) => { const k = normKey(n); if (!k) return false; if (ok.has(k)) return true; if (!skipped.has(k)) skipped.set(k, n); return false; };
+    const out = Object.assign({}, g, { people: g.people.filter(keep), entries: g.entries.filter((e) => keep(e.person)) });
+    out.skipped = [...skipped.values()]; return out;
+  }
   diffImport(dept, g, renames, limit) {
+    g = this.crewOnly(dept, g, renames);
     limit = limit || MAX_LIST;
     const c = this.cache, m = c.meta, L = c.layers[dept] || { entries: [], starts: [], ranges: [] };
     const inRange = (k) => !!g.min && isIso(k) && k >= g.min && k <= g.max;
@@ -503,7 +578,8 @@ export class OneTeam {
     const prevDates = (L.ranges || []).reduce((acc, r) => [!acc[0] || r[0] < acc[0] ? r[0] : acc[0], !acc[1] || r[1] > acc[1] ? r[1] : acc[1]], [null, null]);
     const warnings = [];
     if (!g.entries.length) warnings.push('No shifts were found in this file for ' + dept + '.');
-    if (removed.length) warnings.push(removed.length + (removed.length === 1 ? ' person is' : ' people are') + ' not in this file and will be removed from ' + dept + '.');
+    if (g.skipped.length) warnings.push(g.skipped.length + (g.skipped.length === 1 ? ' name in the file is' : ' names in the file are') + ' not on the ' + dept + ' crew and ' + (g.skipped.length === 1 ? 'was' : 'were') + ' skipped: ' + g.skipped.slice(0, 8).join(', ') + (g.skipped.length > 8 ? '…' : '') + '. Admins add new crew from Admin tools.');
+    if (removed.length) warnings.push(removed.length + (removed.length === 1 ? ' crew member is' : ' crew members are') + ' not in this file, so their shifts on these dates are cleared. They stay on the crew.');
     if (oldPeople.size >= 5 && removed.length / oldPeople.size > 0.2) warnings.push('More than 20% of the crew is missing from this file. Is it the right file?');
     if (oldCount >= 20 && changed / oldCount > 0.25) warnings.push('A large share of existing shifts change (' + changed + ' of ' + oldCount + ').');
     if (oldCount >= 40 && newCount < oldCount * 0.6) warnings.push('This file has far fewer shifts (' + newCount + ') than what is loaded now (' + oldCount + ').');
@@ -512,7 +588,7 @@ export class OneTeam {
     return {
       ver: (m.deptMeta[dept] || {}).ver || 0, lastBy: (m.deptMeta[dept] || {}).by || null, lastAt: (m.deptMeta[dept] || {}).t || null,
       range: { min: g.min, max: g.max }, prevRange: { min: prevDates[0], max: prevDates[1] },
-      errors, alsoIn, people: { before: oldPeople.size, after: newPeople.size }, added: added.map((x) => x.n), removed: removed.map((x) => x.n), suggestions,
+      errors, alsoIn, people: { before: oldPeople.size, after: newPeople.size }, added: added.map((x) => x.n), skipped: g.skipped, removed: removed.map((x) => x.n), suggestions,
       shifts: { before: oldCount, after: newCount, changed, addedCells, removedCells },
       changes, changesTotal: changed, editsOver, startChanges, warnings, noChange: !changed && !startChanges.length && !added.length && !removed.length && !editsOver.length,
     };
@@ -561,6 +637,7 @@ export class OneTeam {
     if (diff.errors.length) throw new HttpError(400, 'bad_file', diff.errors.join(' '));
     const snap = this.snapshot(d);
     for (const r of renames) await this.relabel(r.key, r.to);
+    g = this.crewOnly(d, g, renames.map((r) => ({ key: r.key, to: r.to })));
     const { entries, starts, people, min, max, weekly } = g;
     const inNew = (k) => (isDow(k) ? weekly : !!min && k >= min && k <= max);
     const L = c.layers[d] || { entries: [], starts: [], ranges: [], weekly: false };
@@ -571,16 +648,15 @@ export class OneTeam {
     c.layers[d] = L; c.dirty.add('L:' + d);
     for (const ck of Object.keys(m.edits.cells)) { if (ck.slice(ck.indexOf('|') + 1) !== d) continue; for (const k of Object.keys(m.edits.cells[ck])) if (inNew(k)) delete m.edits.cells[ck][k]; if (!Object.keys(m.edits.cells[ck]).length) delete m.edits.cells[ck]; }
     const so = m.edits.starts[d]; if (so) { for (const k of Object.keys(so)) if (inNew(k)) delete so[k]; if (!Object.keys(so).length) delete m.edits.starts[d]; }
-    const inFile = new Set();
-    const lm = this.lmap();
-    for (const nm of people.concat(entries.map((e) => e.person))) {
-      const lk = normKey(nm); if (!lk) continue;
-      let key = lm.get(lk), u = key && c.users[key];
-      if (!u) { u = this.newUser(nm); key = u.key; lm.set(lk, key); }
-      inFile.add(key);
-      if (!u.depts.includes(d)) u.depts.push(d);
+    if (g.seed) {
+      const lm = this.lmap();
+      for (const nm of people.concat(entries.map((e) => e.person))) {
+        const lk = normKey(nm); if (!lk) continue;
+        let key = lm.get(lk), u = key && c.users[key];
+        if (!u) { u = this.newUser(nm); key = u.key; lm.set(lk, key); }
+        if (!u.depts.includes(d)) u.depts.push(d);
+      }
     }
-    for (const u of Object.values(c.users)) if (u.depts.includes(d) && !inFile.has(u.key)) u.depts = u.depts.filter((x) => x !== d);
     if (!m.joinCodes[d]) m.joinCodes[d] = String(100000 + Math.floor(Math.random() * 900000));
     this.bump(d, by);
     const id = Date.now().toString(36) + rand(3);

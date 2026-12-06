@@ -281,7 +281,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 (function(){
 'use strict';
 /* ---------- tiny helpers ---------- */
-var APP_VERSION='2026-12-06 · One Team · start times in pills';
+var APP_VERSION='2026-12-06 · One Team · crew changes by admins only';
 
 var DOWN=['sun','mon','tue','wed','thu','fri','sat'],DOWS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -952,8 +952,8 @@ function pvDeptHtml(d,p,rn,idx){
     rn.forEach(function(r,i){h+='<label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" checked data-rn="a:'+idx+':'+i+'" style="width:auto;min-height:0"><span><b>'+esc(r.from)+'</b> → <b>'+esc(r.to)+'</b> <span class="muted small">same person</span></span></label>';});
     p.suggestions.forEach(function(s,i){h+='<label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" data-rn="s:'+idx+':'+i+'" style="width:auto;min-height:0"><span><b>'+esc(s.from)+'</b> → <b>'+esc(s.to)+'</b> <span class="muted small">'+esc(s.reason)+'</span></span></label>';});
   }
-  if(p.removed.length)h+='<div class="small" style="margin-top:10px"><b>Removed from '+esc(d)+':</b> '+esc(p.removed.join(', '))+'<div class="muted">They keep their account and PIN but are no longer in this department.</div></div>';
-  if(p.added.length)h+='<div class="small" style="margin-top:8px"><b>New people added to '+esc(d)+':</b> '+esc(p.added.join(', '))+'<div class="muted">They will need an invite link to join. Send them from Crew members.</div></div>';
+  if(p.removed.length)h+='<div class="small" style="margin-top:10px"><b>Not in this file ('+p.removed.length+'):</b> '+esc(p.removed.join(', '))+'<div class="muted">They stay on the '+esc(d)+' crew; only their shifts on these dates are cleared.</div></div>';
+  if((p.skipped||[]).length)h+='<div class="small" style="margin-top:8px"><b>Not on the crew, skipped:</b> '+esc((p.skipped||[]).join(', '))+'<div class="muted">Imports do not add people. Add them from Admin tools, Crew members.</div></div>';
   if(p.changes.length)h+='<details style="margin-top:10px"><summary>See every shift change ('+p.changesTotal+')</summary>'+changeRowsHtml(p.changes)+(p.changesTotal>p.changes.length?'<div class="small muted">Showing the first '+p.changes.length+'.</div>':'')+'</details>';
   if(p.editsOver.length)h+='<details style="margin-top:6px"><summary>Manual edits that will be replaced ('+p.editsOver.length+')</summary>'+changeRowsHtml(p.editsOver)+'</details>';
   if(p.startChanges.length)h+='<details style="margin-top:6px"><summary>Crew start changes ('+p.startChanges.length+')</summary>'+p.startChanges.map(function(c){return '<div class="small">'+esc(fmtDay(c.k))+' · '+esc(c.o||'none')+' → <b>'+esc(c.n||'none')+'</b></div>';}).join('')+'</details>';
@@ -986,7 +986,7 @@ function openImportHistory(){
   var raw=(S.data.hist||[]),groups=[];
   raw.forEach(function(h){var g=groups.filter(function(x){return x.file===h.file&&x.by===h.by&&x.kind===h.kind&&Math.abs(x.t-h.t)<120000;})[0];if(!g){g={file:h.file,by:h.by,kind:h.kind,t:h.t,items:[]};groups.push(g);}g.items.push(h);});
   var body='<div class="small muted" style="margin-bottom:8px">Every import is saved. Undo puts each department back exactly as it was before that import, including crew and manual edits.</div>'+(groups.length?groups.map(function(g,i){var s={changed:0,added:0,removed:0,renamed:0};g.items.forEach(function(h){var x=h.summary||{};s.changed+=x.changed||0;s.added+=x.added||0;s.removed+=x.removed||0;s.renamed+=x.renamed||0;});
-    return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(g.items.map(function(h){return h.dept;}).join(' · '))+'</b><span class="small muted">'+esc(fmtWhen(g.t))+'</span></div><div class="small muted">'+(g.kind==='rollback'?'Undo':'Import')+' · '+esc(g.file||'')+' · '+esc(g.by)+'</div>'+(g.kind==='rollback'?'':'<div class="small" style="margin:6px 0">'+s.changed+' shifts changed'+(s.added?', '+s.added+' added':'')+(s.removed?', '+s.removed+' removed':'')+(s.renamed?', '+s.renamed+' renamed':'')+'</div>')+'<div class="row"><button class="btn sec" data-hv="'+i+'" style="flex:1">See changes</button><button class="btn sec" data-hu="'+i+'" style="flex:1">Undo'+(g.items.length>1?' all '+g.items.length:'')+'</button></div></div>';}).join(''):'<div class="card muted small">No imports yet.</div>');
+    return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(g.items.map(function(h){return h.dept;}).join(' · '))+'</b><span class="small muted">'+esc(fmtWhen(g.t))+'</span></div><div class="small muted">'+(g.kind==='rollback'?'Undo':g.kind==='roster'?'Crew list':'Import')+' · '+esc(g.file||'')+' · '+esc(g.by)+'</div>'+(g.kind==='rollback'?'':g.kind==='roster'?'<div class="small" style="margin:6px 0">'+s.added+' added, '+s.removed+' removed</div>':'<div class="small" style="margin:6px 0">'+s.changed+' shifts changed'+(s.added?', '+s.added+' added':'')+(s.removed?', '+s.removed+' removed':'')+(s.renamed?', '+s.renamed+' renamed':'')+'</div>')+'<div class="row"><button class="btn sec" data-hv="'+i+'" style="flex:1">See changes</button><button class="btn sec" data-hu="'+i+'" style="flex:1">Undo'+(g.items.length>1?' all '+g.items.length:'')+'</button></div></div>';}).join(''):'<div class="card muted small">No imports yet.</div>');
   sheetModal('Import history',body,function(root,close){
     root.onclick=async function(e){
       var v=e.target.closest('[data-hv]'),u=e.target.closest('[data-hu]');
@@ -1024,7 +1024,7 @@ function openAdminPanel(){
   var G=role.all,mine=adminDepts(),log=(S.data.audit||[]).slice(0,10),L=S.data.layers||{};
   var h='<div class="card"><div class="small" style="color:var(--brand);font-weight:700;margin-bottom:6px">'+esc(roleLabel(S.me))+'</div><h2>Schedule</h2><div class="small muted" style="margin-bottom:8px">'+(mine.length?mine.map(function(d){var l=L[d];return esc(d)+': '+(l&&l.loadedAt?'updated '+new Date(l.loadedAt).toLocaleDateString()+(l.by?' by '+esc(l.by):''):'no schedule loaded');}).join('<br>'):'')+'</div>'+
     '<button class="btn block" id="adept">Replace '+(G?'department schedules':'my department’s schedule')+'</button><button class="btn sec block" id="ahist" style="margin-top:8px">Import history &amp; undo</button><div class="small muted" style="margin:4px 0 0">Pick the full crew schedule file. Only '+(G?'the departments you tick':'<b>'+esc(mine.join(', '))+'</b>')+' change; every other department is left alone.</div></div>'+
-    '<div class="card"><h2>Crew</h2><div class="small muted" style="margin-bottom:8px">Add, rename or remove crew members and set their PINs.</div><button class="btn sec block" id="acrew">Crew members</button>'+(G?'<div class="small muted" style="margin:12px 0 6px"><b>Joining by name:</b> '+(S.data.openJoin?'On. Anyone can find their name and join with the department join code.':'Off. People can only join from an invite link you send.')+'</div><button class="btn sec block" id="aoj">'+(S.data.openJoin?'Turn off (invite links only)':'Turn on')+'</button>':'')+'<button class="btn sec block" id="ajoin" style="margin-top:8px">Join codes</button>'+(G?'<button class="btn sec block" id="aroles" style="margin-top:8px">Administrators</button>':'')+'</div>'+
+    '<div class="card"><h2>Crew</h2><div class="small muted" style="margin-bottom:8px">Add, rename or remove crew members and set their PINs.</div><button class="btn sec block" id="acrew">Crew members</button>'+(G?'<button class="btn sec block" id="aroster" style="margin-top:8px">Replace crew list</button>':'')+(G?'<div class="small muted" style="margin:12px 0 6px"><b>Joining by name:</b> '+(S.data.openJoin?'On. Anyone can find their name and join with the department join code.':'Off. People can only join from an invite link you send.')+'</div><button class="btn sec block" id="aoj">'+(S.data.openJoin?'Turn off (invite links only)':'Turn on')+'</button>':'')+'<button class="btn sec block" id="ajoin" style="margin-top:8px">Join codes</button>'+(G?'<button class="btn sec block" id="aroles" style="margin-top:8px">Administrators</button>':'')+'</div>'+
     (G&&S.idx.depts.length>1?'<div class="card"><h2>Departments</h2><div class="small muted" style="margin-bottom:8px">Remove a department you no longer use, such as an old copy of the same crew. This deletes its schedule, start times and join code. People keep their accounts and PINs.</div>'+S.idx.depts.map(function(d){return '<div class="row" style="justify-content:space-between;margin:4px 0"><b>'+esc(d)+'</b><button class="btn sec" data-deldept="'+esc(d)+'">Remove</button></div>';}).join('')+'</div>':'')+
     (G?'<div class="card"><h2>Shift codes</h2><div id="codesBox">'+codesEditorHtml(collectCodes(S.data),S.data.codes||{})+'</div><button class="btn sec block" id="savecodes" style="margin-top:8px">Save codes</button></div>':'')+
     '<div class="card"><h2>Recent changes</h2><button class="btn sec block" id="aupd" style="margin-bottom:8px">See all updates</button>'+(log.length?log.map(function(l){return '<div class="small" style="margin:4px 0"><b>'+esc(l.by)+'</b> · '+esc(l.what)+'<div class="muted" style="font-size:11px">'+new Date(l.t).toLocaleString()+'</div></div>';}).join(''):'<div class="small muted">Nothing yet.</div>')+'</div>'+
@@ -1033,6 +1033,7 @@ function openAdminPanel(){
     root.querySelector('#adept').onclick=openDeptReplace;
     root.querySelector('#ahist').onclick=openImportHistory;
     root.querySelector('#acrew').onclick=openCrewList;
+    var ro=root.querySelector('#aroster');if(ro)ro.onclick=openRosterReplace;
     var oj=root.querySelector('#aoj');if(oj)oj.onclick=async function(){var on=!S.data.openJoin;if(on&&!confirm('Let people join by finding their name and entering the department join code? Anyone with the code could claim a name that has not joined yet.'))return;if(await doAdmin('/admin/openjoin',{on:on},on?'Joining by name is on.':'Invite links only.')){close();openAdminPanel();}};
     root.querySelector('#ajoin').onclick=openJoinCodes;
     root.querySelectorAll('[data-deldept]').forEach(function(b){b.onclick=async function(){var d=b.getAttribute('data-deldept');if(!confirm('Remove the department "'+d+'"? Its schedule, crew start times and join code are deleted and this cannot be undone.'))return;if(await doAdmin('/admin/deldept',{dept:d},d+' removed.')){close();render();}};});
@@ -1041,6 +1042,44 @@ function openAdminPanel(){
     root.querySelector('#achpin').onclick=openChangePin;
     root.querySelector('#alock').onclick=async function(){try{await api('/auth/lock',{});}catch(e){}if(S.me)S.me.unlockUntil=0;S.edit=false;close();render();toast('Admin tools locked.');};
     var sc=root.querySelector('#savecodes');if(sc)sc.onclick=async function(){await doAdmin('/admin/codes',{codes:Object.assign({},S.data.codes||{},readCodesEditor(root.querySelector('#codesBox')))},'Codes saved.');};
+  });
+}
+
+
+/* ---------- Replace crew list ---------- */
+function parseCrewText(txt){
+  var blocks=[],cur=null;
+  String(txt||'').replace(/\r/g,'').split('\n').forEach(function(l){l=l.trim();if(!l){cur=null;return;}if(!cur){cur={head:l.replace(/:$/,''),names:[]};blocks.push(cur);}else cur.names.push(l);});
+  var depts={},admins=[],allAdmins=[],notes=[],existing=S.idx.depts.slice();
+  blocks.forEach(function(b){
+    var hk=normKeyC(b.head);
+    if(/^alldep(artment)?s?admin(istrator)?s?$/.test(hk)){b.names.forEach(function(n){allAdmins.push(n);});return;}
+    if(/^admin(istrator)?s?$/.test(hk)){b.names.forEach(function(n){admins.push(n);});return;}
+    var hit=existing.filter(function(d){return normKeyC(d)===hk;})[0]||existing.filter(function(d){var dk=normKeyC(d);return dk.indexOf(hk)===0||hk.indexOf(dk)===0;})[0];
+    var name=hit||b.head;if(!hit)notes.push('“'+b.head+'” is a new department.');
+    depts[name]=(depts[name]||[]).concat(b.names);
+  });
+  return {depts:depts,admins:admins,allAdmins:allAdmins,notes:notes};
+}
+function normKeyC(s){return String(s||'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'');}
+function openRosterReplace(){
+  sheetModal('Replace crew list','<div class="small muted" style="margin-bottom:8px">Choose a text file with one block per department: the department name, then one last name per line, with a blank line between blocks. Add a block called <b>Administrators</b> for department admins and <b>All department administrators</b> for admins over every department. Everyone not on the list is removed.</div><input type="file" id="rfile" accept=".txt,text/plain" class="block"><textarea id="rtxt" rows="8" class="block" placeholder="…or paste the list here" style="width:100%;margin-top:8px"></textarea><button class="btn block" id="rcheck" style="margin-top:8px">Check the list</button><div id="rout" style="margin-top:10px"></div>',function(root,close){
+    var f=root.querySelector('#rfile'),t=root.querySelector('#rtxt'),out=root.querySelector('#rout'),parsed=null;
+    f.onchange=function(){var x=f.files&&f.files[0];if(!x)return;var r=new FileReader();r.onload=function(){t.value=String(r.result||'');};r.readAsText(x);};
+    root.querySelector('#rcheck').onclick=async function(){
+      parsed=parseCrewText(t.value);
+      if(!Object.keys(parsed.depts).length){out.innerHTML='<div class="small" style="color:var(--bad,#c33)">No departments found in that list.</div>';return;}
+      try{var r=await adminApi('/admin/roster',{depts:parsed.depts,admins:parsed.admins,allAdmins:parsed.allAdmins,dryRun:true});var p=r.plan;
+        var h='<div class="card">'+Object.keys(p.perDept).map(function(d){var x=p.perDept[d];return '<div class="row" style="justify-content:space-between"><b>'+esc(d)+'</b><span class="small">'+x.total+' people · '+x.added+' new · '+x.removed+' leaving</span></div>';}).join('')+'</div>';
+        h+='<div class="small" style="margin:6px 0"><b>Administrators ('+(p.admins.length-(p.allAdmins||[]).length)+'):</b> '+p.admins.filter(function(n){return (p.allAdmins||[]).indexOf(n)<0;}).map(esc).join(', ')+'<br><span class="muted">Department admins for the department(s) they are listed under.</span></div>'+((p.allAdmins||[]).length?'<div class="small" style="margin:6px 0"><b>All-department administrators:</b> '+p.allAdmins.map(esc).join(', ')+'</div>':'');
+        if(p.remove.length)h+='<div class="small" style="margin:6px 0"><b>Accounts removed ('+p.remove.length+'):</b> '+p.remove.map(esc).join(', ')+'<br><span class="muted">They lose their PIN and sign-in.</span></div>';
+        var w=(parsed.notes||[]).concat(p.warnings||[]);if(p.multi.length)w.push('On more than one schedule (treated as one person): '+p.multi.join('; '));
+        if(w.length)h+='<div class="small" style="margin:6px 0;color:var(--warn,#b36b00)">'+w.map(esc).join('<br>')+'</div>';
+        h+='<button class="btn block" id="rapply">Replace the crew list</button><div class="small muted" style="margin-top:6px">You can undo this from Import history.</div>';
+        out.innerHTML=h;
+        out.querySelector('#rapply').onclick=async function(){if(!confirm('Replace the whole crew list? '+p.remove.length+' account'+(p.remove.length===1?'':'s')+' will be removed.'))return;try{await adminApi('/admin/roster',{depts:parsed.depts,admins:parsed.admins,allAdmins:parsed.allAdmins});toast('Crew list replaced.');close();await refresh(true);render();}catch(e){toast(e.message||'Could not replace the crew list.');}};
+      }catch(e){out.innerHTML='<div class="small" style="color:var(--bad,#c33)">'+esc(e.message||'Could not check the list.')+'</div>';}
+    };
   });
 }
 
@@ -1295,7 +1334,7 @@ function viewToday(v){
 }
 
 /* ---------- boot ---------- */
-window.__tsched={parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,importPreview:importPreview,openImportHistory:openImportHistory};
+window.__tsched={parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,importPreview:importPreview,openImportHistory:openImportHistory};
 boot();
 })();
 </script>
