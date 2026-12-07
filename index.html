@@ -897,6 +897,7 @@ function render(){
   $layer.innerHTML='';
   if(!apiBase())return renderConnect();
   if(!S.me||!S.idx||!S.user){var ic=inviteCode();if(ic)return renderInvite(ic);return renderLogin();}
+  { var ig=inviteCode(); if(ig) return renderInviteGuard(ig); }
   if(S.me.mustChange)return renderForcePin();
   renderMain();
 }
@@ -970,6 +971,19 @@ function renderConnect(){
 }
 function inviteCode(){try{return (new URLSearchParams(location.search).get('invite')||'').trim();}catch(e){return '';}}
 function stripInvite(){try{var u=new URL(location.href);u.searchParams.delete('invite');history.replaceState(null,'',u.pathname+(u.search||'')+u.hash);}catch(e){}}
+async function renderInviteGuard(code){
+  var info=S.invInfo&&S.invInfo.code===code?S.invInfo:null;
+  if(!info){
+    $app.innerHTML='<div class="center"><div class="card" style="text-align:center"><div class="muted">Checking your invite\u2026</div></div></div>';
+    try{var r=await api('/auth/invite?code='+encodeURIComponent(code),undefined,{noAuth:true});info={code:code,name:r.name};}catch(e){stripInvite();render();return;}
+    S.invInfo=info;
+  }
+  var me=String((S.user&&S.user.name)||'').trim().toLowerCase();
+  if(String(info.name||'').trim().toLowerCase()===me){stripInvite();S.invInfo=null;render();return;}
+  $app.innerHTML='<div class="center"><div class="card" style="text-align:center"><h2 style="font-size:20px;margin:0 0 6px">This invite is for '+esc(info.name)+'</h2><p class="muted small" style="margin:0 0 12px">You are signed in on this device as <b>'+esc((S.user&&S.user.name)||'someone else')+'</b>. To join as '+esc(info.name)+', sign out first.</p><button class="btn block" id="igs">Sign out and join as '+esc(info.name)+'</button><button class="btn block" id="igk" style="margin-top:8px">Stay signed in as '+esc((S.user&&S.user.name)||'me')+'</button></div></div>';
+  document.getElementById('igs').onclick=function(){S.invInfo=null;signOut();};
+  document.getElementById('igk').onclick=function(){S.invInfo=null;stripInvite();render();};
+}
 async function renderInvite(code){
   $app.innerHTML='<div class="center"><div class="card" style="text-align:center"><div class="muted">Checking your invite…</div></div></div>';
   var info;
@@ -1102,7 +1116,7 @@ function openCrewEdit(key,dp,done){
     async function inviteMsg(){
       if(!curInv){try{var r=await adminApi('/admin/invite',{key:key});showInv(r.code,r.exp);var ib=root.querySelector('#cinv');if(ib)ib.textContent='Make a new link';try{await refresh(true);}catch(e){}}catch(e){toast((e&&e.message)||'Could not make the link.');return null;}}
       var link=location.origin+location.pathname+'?invite='+curInv.code,c=(S.data.joinCodes||{})[dp];
-      return 'Hi '+p.name+', here is how to join OneTeam, our crew schedule app:\n\n1. Open this link: '+link+'\n'+(c?'2. When it asks for the join code, enter: '+c+'\n3. Choose a PIN (4 to 8 digits) to sign in with.':'2. Choose a PIN (4 to 8 digits) to sign in with.')+'\n\nThe link works once and expires '+new Date(curInv.exp).toLocaleDateString(undefined,{month:'short',day:'numeric'})+'. Please do not forward it. On your phone you can add the app to your home screen from the browser menu.';
+      return 'Hi '+p.name+', here is how to join OneTeam, our crew schedule app:\n\n1. Open this link: '+link+'\n'+'2. Choose a PIN (4 to 8 digits) to sign in with. You do not need a join code.'+'\n\nThe link works once and expires '+new Date(curInv.exp).toLocaleDateString(undefined,{month:'short',day:'numeric'})+'. Please do not forward it. On your phone you can add the app to your home screen from the browser menu.';
     }
     var mb=root.querySelector('#cmsg');if(mb)mb.onclick=async function(){this.disabled=true;var t=await inviteMsg();this.disabled=false;if(!t)return;try{await navigator.clipboard.writeText(t);toast('Message copied. Paste it into a text or email.');}catch(e){toast('Could not copy. Use Share instead.');}};
     var ms=root.querySelector('#cmsgs');if(ms)ms.onclick=async function(){this.disabled=true;var t=await inviteMsg();this.disabled=false;if(!t)return;if(navigator.share){try{await navigator.share({title:'OneTeam invite',text:t});}catch(e){}}else{try{await navigator.clipboard.writeText(t);toast('Message copied.');}catch(e){toast('Could not copy.');}}};
