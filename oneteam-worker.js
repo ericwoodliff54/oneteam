@@ -214,6 +214,7 @@ export class OneTeam {
   meOf(user, sess) {
     return { key: user.key, name: user.name, depts: user.depts || [], role: user.role || 'member', adminDepts: user.adminDepts || [], mustChange: !!user.mustChange, unlockUntil: sess ? (sess.unlockUntil || 0) : 0 };
   }
+  async loadVac() { if (!this.vac) this.vac = (await this.state.storage.get('VAC')) || { items: [], ver: 0 }; return this.vac; }
   layerVer(d) { return this.lvEpoch + '.' + (this.lv.get(d) || 0); }
   stateFor(user, sess, since, lvParam) {
     const c = this.cache, m = c.meta;
@@ -276,6 +277,7 @@ export class OneTeam {
     // everything below needs a session
     const { id, sess, user } = await this.session(request);
     if (method === 'POST' && path === '/auth/logout') { await this.state.storage.delete(id); return { ok: true }; }
+    if (method === 'GET' && path === '/vacation') { const V = await this.loadVac(); return { items: V.items, ver: V.ver }; } // the vacation board: every signed-in person can read it
     if (method === 'GET' && path === '/state') return this.stateFor(user, sess, url.searchParams.get('since'), url.searchParams.get('lv'));
     if (method === 'GET' && path === '/feed') { const cut = Date.now() - FEED_DAYS * 86400000; return { items: c.feed.filter((f) => f.pk === user.key && f.t > cut).slice(0, 200).map((f) => ({ t: f.t, dept: f.dept, k: f.k, o: f.o, n: f.n, by: f.by })) }; }
     if (method === 'POST' && path === '/auth/unlock') {
@@ -351,6 +353,39 @@ export class OneTeam {
       deptCheck(h.dept);
       const rec = await this.state.storage.get('H:' + h.id);
       return { ok: true, entry: h, changes: rec ? rec.changes : [], renames: rec ? rec.renames : [] };
+    }
+    if (path === '/admin/vac') {
+      const V = await this.loadVac(), CODE = /^[A-Z0-9][A-Z0-9\/.\- ]{0,11}$/;
+      const mk = (it, id) => {
+        const dept = clip(String(it.dept || ''), 40); deptCheck(dept);
+        const name = clip(String(it.name || '').trim(), 60); if (!name) throw bad('Enter a name.');
+        if (!isIso(it.start) || !isIso(it.end) || it.end < it.start) throw bad('Check the dates.');
+        if ((Date.parse(it.end) - Date.parse(it.start)) / 86400000 > 366) throw bad('A vacation can be at most a year long.');
+        const code = clip(String(it.code || 'V').trim().toUpperCase(), 12) || 'V'; if (!CODE.test(code)) throw bad('Bad code.');
+        return { id: id || rand(6), dept, name, key: normKey(name), start: it.start, end: it.end, code, requested: clip(String(it.requested || ''), 16), rank: Math.max(0, Math.min(99, parseInt(it.rank, 10) || 0)), note: clip(String(it.note || ''), 120) };
+      };
+      if (b.op === 'save') {
+        const idx = b.item && b.item.id ? V.items.findIndex((x) => x.id === b.item.id) : -1;
+        if (idx >= 0) deptCheck(V.items[idx].dept); // you may only change entries in your own departments
+        const it = mk(b.item || {}, idx >= 0 ? V.items[idx].id : null);
+        if (idx >= 0) V.items[idx] = it; else { if (V.items.length >= 8000) throw bad('The vacation board is full.'); V.items.push(it); }
+        this.audit(by, 'Vacation: ' + (idx >= 0 ? 'changed ' : 'added ') + it.name + ' ' + it.code + ' ' + it.start + (it.end !== it.start ? ' to ' + it.end : ''), { dept: it.dept });
+      } else if (b.op === 'del') {
+        const idx = V.items.findIndex((x) => x.id === b.id); if (idx < 0) throw bad('That entry is already gone.');
+        deptCheck(V.items[idx].dept); const gone = V.items.splice(idx, 1)[0];
+        this.audit(by, 'Vacation: removed ' + gone.name + ' ' + gone.code + ' ' + gone.start, { dept: gone.dept });
+      } else if (b.op === 'import') {
+        const sc = b.scope || {}, depts = Array.isArray(sc.depts) ? sc.depts.map((d) => clip(String(d), 40)) : [], list = Array.isArray(b.items) ? b.items : [];
+        if (!depts.length || !isIso(sc.from) || !isIso(sc.to) || list.length > 6000) throw bad('Bad import.');
+        depts.forEach(deptCheck);
+        const fresh = list.map((it) => { if (!depts.includes(String(it.dept))) throw bad('An entry is outside the departments you picked.'); return mk(it, null); });
+        const before = V.items.length;
+        V.items = V.items.filter((x) => !(depts.includes(x.dept) && x.end >= sc.from && x.start <= sc.to)).concat(fresh);
+        if (V.items.length > 8000) throw bad('The vacation board is full.');
+        this.audit(by, 'Vacation: imported ' + fresh.length + ' entries for ' + depts.join(', ') + ' (' + sc.from + ' to ' + sc.to + ', replaced ' + (before - (V.items.length - fresh.length)) + ')', { dept: depts[0] });
+      } else throw bad('Unknown action.');
+      V.ver = (V.ver || 0) + 1; await this.state.storage.put('VAC', V); await this.save();
+      return { ok: true, items: V.items, ver: V.ver };
     }
     if (path === '/admin/note') {
       if (!this.scope(actor)) throw new HttpError(403, 'forbidden', 'Only admins can write notes.');
@@ -464,7 +499,7 @@ export class OneTeam {
       }
       deptCheck(h.dept);
       const rec = await this.state.storage.get('H:' + h.id); if (!rec || !rec.snap) throw bad('That import cannot be undone.');
-      const later = m.history.filter((x) => x.dept === h.dept && x.t > h.t).length + m.audit.filter((a) => a.t > h.t && !/^(Replaced|Undid)/.test(a.what || '') && a.m && (a.m.dept === h.dept || (a.m.depts || []).includes(h.dept))).length; // later imports plus manual edits
+      const later = m.history.filter((x) => x.dept === h.dept && x.t > h.t).length + m.audit.filter((a) => a.t > h.t && !/^(Replaced|Undid|Vacation)/.test(a.what || '') && a.m && (a.m.dept === h.dept || (a.m.depts || []).includes(h.dept))).length; // later imports plus manual edits
       if (!b.confirm) return { ok: true, later, entry: h };
       await this.restoreSnapshot(h.dept, rec, actor);
       c.dirty.add('users'); await this.save(); return { ok: true };
