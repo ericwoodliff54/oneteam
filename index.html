@@ -31,6 +31,7 @@ button{cursor:pointer}
 #app{max-width:980px;margin:0 auto;padding:0 14px 96px}
 header.top{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 8px;display:flex;align-items:center;gap:10px}
 header.top h1{font-size:17px;flex:1 0 auto;margin:0;flex:1;letter-spacing:-.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:959px){header.top h1{text-indent:-9999px}}
 header.top .logo{height:34px;width:auto;flex:none;display:block}
 .avatar{position:relative}.avatar .dot2{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:#22c55e;border:2px solid var(--card)}
 .rtag{font-size:10px;font-weight:800;color:#854d0e;background:#fef9c3;border:1px solid #fde047;border-radius:999px;padding:1px 6px;margin-left:2px;white-space:nowrap}
@@ -1427,9 +1428,9 @@ function viewVac(v){
   var canAdd=!!myRole(),h='<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0">Vacation</h2><div class="row" style="gap:8px">'+(canAdd?'<button class="btn sec" id="vimp">Import tabs</button><button class="btn" id="vadd">＋ Add</button>':'')+'</div></div>'+
    '<div class="vbar"><select id="vd" aria-label="Department"><option value="All">All departments</option>'+depts.map(function(d){return '<option'+(d===S.vdept?' selected':'')+'>'+esc(d)+'</option>';}).join('')+'</select>'+
    '<input type="search" id="vq" aria-label="Search names" placeholder="Search names" value="'+esc(S.vq||'')+'">'+
-   '<div class="seg" id="vseg"><button data-vv="list" class="'+(S.vview!=='cal'?'on':'')+'">List</button><button data-vv="cal" class="'+(S.vview==='cal'?'on':'')+'">Calendar</button></div></div>'+
+   '<div class="seg" id="vseg"><button data-vv="list" class="'+(S.vview==='list'?'on':'')+'">List</button><button data-vv="cal" class="'+(S.vview!=='list'?'on':'')+'">Calendar</button></div></div>'+
    '<div class="weeknav" style="margin:10px 0"><button data-vn="-1" aria-label="Previous month">‹</button><div class="t">'+MONL[mp.m-1]+' '+mp.y+'</div><button data-vn="1" aria-label="Next month">›</button><button data-vn="0" class="today">Today</button></div>';
-  if(S.vview==='cal'){
+  if(S.vview!=='list'){
     var st=addDays(first,-dowOf(first)),cells='';
     h+='<div class="vbcal"><div class="vbh">'+DOWS.map(function(d){return '<div>'+d+'</div>';}).join('')+'</div><div class="vbg">';
     for(var i=0;i<42;i++){var d=addDays(st,i),inM=d>=first&&d<=last;if(i>=35&&!inM&&i%7===0)break;
@@ -1629,7 +1630,7 @@ function openDay(u,d,el){
   schedDepts(u).forEach(function(dp){
     var on=[],off=0;
     deptPeople(dp,d).forEach(function(p){var tx=cellText(p.key,dp,d);if(tx&&isWorking(tx))on.push({p:p,tx:tx});else if(tx)off++;});
-    body+='<div class="card"><h2>'+esc(dp)+' · '+on.length+' working'+(off?' <span class="muted small" style="font-weight:600">· '+off+' off</span>':'')+'</h2>'+(on.length?on.map(function(x){return '<div class="ppl'+(x.p.key===u.key?' me':'')+'"><b>'+esc(x.p.name)+'</b>'+chip(x.tx,null,overWork(x.p.key,d,x.tx))+'</div>';}).join(''):'<div class="muted small">No one is scheduled.</div>')+'</div>';
+    body+='<details class="card fold"><summary><h2>'+esc(dp)+' · '+on.length+' working'+(off?' <span class="muted small" style="font-weight:600">· '+off+' off</span>':'')+'</h2></summary>'+(on.length?on.map(function(x){return '<div class="ppl'+(x.p.key===u.key?' me':'')+'"><b>'+esc(x.p.name)+'</b>'+chip(x.tx,null,overWork(x.p.key,d,x.tx))+'</div>';}).join(''):'<div class="muted small">No one is scheduled.</div>')+'</details>';
   });
   body+='<div id="dnotes"></div><button class="btn sec block" id="dfull">See full crew schedule</button>';
   sheetModal(fmtDay(d),body,function(root,close){
