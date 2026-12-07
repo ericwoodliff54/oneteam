@@ -211,6 +211,7 @@ table.grid thead th .dn{display:block;font-size:15px;color:var(--ink);font-weigh
 .who{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line);cursor:pointer}
 .who:last-child{border-bottom:0}.who .nm{font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .who.me .nm{color:var(--brand)}
+.grip{display:flex;align-items:center;justify-content:center;width:28px;flex:none;cursor:grab;touch-action:none;user-select:none;color:var(--mute);font-weight:800;letter-spacing:-2px;border-radius:10px}.grip:hover{background:rgba(127,127,127,.12)}.crow.dragging{opacity:.7;box-shadow:0 6px 18px rgba(2,6,23,.2);position:relative;z-index:2}
 details.fold>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;padding:0;cursor:pointer}details.fold>summary::-webkit-details-marker{display:none}details.fold>summary h2{margin:0;color:var(--ink)}details.fold>summary::after{content:'＋ Show';font-size:13px;font-weight:700;color:var(--mute)}details.fold[open]>summary::after{content:'－ Hide'}details.fold[open]>summary{margin-bottom:10px}
 details summary{cursor:pointer;font-weight:700;color:var(--mute);font-size:13px;padding:6px 0}
 .banner{background:var(--me);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:12.5px;margin-bottom:10px;display:flex;gap:8px;align-items:center}
@@ -1096,10 +1097,28 @@ function openCrewList(){
     function draw(){
       var q=normKey(root.querySelector('#cq').value),h='';
       ds.forEach(function(d){var ppl=deptList(S.idx,d).filter(function(p){return !q||normKey(p.name).indexOf(q)>=0;});if(!ppl.length)return;
-        h+='<div class="small muted" style="margin:10px 0 4px;font-weight:700">'+esc(d)+' · '+ppl.length+(q?'':' · use the arrows to set the order shown on the calendars')+'</div>'+ppl.map(function(p,i){var r=userRec(p.key);return '<div class="row" style="gap:4px;margin-top:4px;align-items:stretch"><button class="btn sec" style="text-align:left;flex:1;display:flex;justify-content:space-between" data-k="'+esc(p.key)+'|'+esc(d)+'"><span>'+esc(p.name)+'</span><span class="small muted">'+(r.role&&r.role!=='member'?(r.role==='deptadmin'?'dept admin':r.role)+' · ':'')+(r.hasPin?'joined':'not joined')+'</span></button>'+(q?'':'<button class="btn sec" style="width:40px;padding:0" aria-label="Move up" data-mv="'+esc(p.key)+'|'+esc(d)+'|-1"'+(i===0?' disabled':'')+'>▲</button><button class="btn sec" style="width:40px;padding:0" aria-label="Move down" data-mv="'+esc(p.key)+'|'+esc(d)+'|1"'+(i===ppl.length-1?' disabled':'')+'>▼</button>')+'</div>';}).join('');});
+        h+='<div class="small muted" style="margin:10px 0 4px;font-weight:700">'+esc(d)+' · '+ppl.length+(q?'':' · drag the handle or use the arrows to set the order shown on the calendars')+'</div>'+ppl.map(function(p,i){var r=userRec(p.key);return '<div class="row crow" data-row="'+esc(p.key)+'" data-dp="'+esc(d)+'" style="gap:4px;margin-top:4px;align-items:stretch">'+(q?'':'<span class="grip" data-grip aria-label="Drag to reorder" title="Drag to reorder" role="img">⋮⋮</span>')+'<button class="btn sec" style="text-align:left;flex:1;display:flex;justify-content:space-between" data-k="'+esc(p.key)+'|'+esc(d)+'"><span>'+esc(p.name)+'</span><span class="small muted">'+(r.role&&r.role!=='member'?(r.role==='deptadmin'?'dept admin':r.role)+' · ':'')+(r.hasPin?'joined':'not joined')+'</span></button>'+(q?'':'<button class="btn sec" style="width:40px;padding:0" aria-label="Move up" data-mv="'+esc(p.key)+'|'+esc(d)+'|-1"'+(i===0?' disabled':'')+'>▲</button><button class="btn sec" style="width:40px;padding:0" aria-label="Move down" data-mv="'+esc(p.key)+'|'+esc(d)+'|1"'+(i===ppl.length-1?' disabled':'')+'>▼</button>')+'</div>';}).join('');});
       root.querySelector('#clist').innerHTML=h||'<div class="muted" style="padding:14px">No one found.</div>';
     }
     draw();root.querySelector('#cq').oninput=draw;
+    (function(){var drag=null,list=root.querySelector('#clist');
+      function peers(){return [].slice.call(list.querySelectorAll('.crow[data-dp]')).filter(function(r){return r.getAttribute('data-dp')===drag.dp&&r!==drag.row;});}
+      function target(y){var ps=peers();for(var i=0;i<ps.length;i++){var b=ps[i].getBoundingClientRect();if(y>=b.top&&y<=b.bottom)return {el:ps[i],after:y>b.top+b.height/2};}return null;}
+      list.addEventListener('pointerdown',function(e){var g=e.target.closest('[data-grip]');if(!g)return;var row=g.closest('.crow');if(!row)return;e.preventDefault();
+        drag={row:row,dp:row.getAttribute('data-dp'),id:e.pointerId,y0:e.clientY,hot:null};row.classList.add('dragging');try{g.setPointerCapture(e.pointerId);}catch(x){}});
+      list.addEventListener('pointermove',function(e){if(!drag||e.pointerId!==drag.id)return;e.preventDefault();
+        drag.row.style.transform='translateY('+(e.clientY-drag.y0)+'px)';
+        var t=target(e.clientY);if(drag.hot){drag.hot.style.boxShadow='';}drag.hot=t?t.el:null;if(t)t.el.style.boxShadow=t.after?'0 3px 0 var(--brand)':'0 -3px 0 var(--brand)';
+        var sc=list.closest('.sheet')||list;if(e.clientY<80)sc.scrollTop-=10;else if(e.clientY>window.innerHeight-80)sc.scrollTop+=10;});
+      function end(e){if(!drag||(e&&e.pointerId!==drag.id))return;var d=drag.dp,row=drag.row,t=e&&e.type==='pointerup'?target(e.clientY):null;
+        if(drag.hot)drag.hot.style.boxShadow='';row.style.transform='';row.classList.remove('dragging');drag=null;
+        if(!t)return;
+        var ks=deptList(S.idx,d).map(function(p){return p.key;}),k=row.getAttribute('data-row'),tk=t.el.getAttribute('data-row');
+        ks=ks.filter(function(x){return x!==k;});var ti=ks.indexOf(tk);if(ti<0)return;ks.splice(t.after?ti+1:ti,0,k);
+        var old=deptList(S.idx,d).map(function(p){return p.key;});if(ks.join()===old.join())return;
+        S.data.order=S.data.order||{};S.data.order[d]=ks;draw();adminApi('/admin/order',{dept:d,keys:ks}).catch(function(er){toast(er.message||'Could not save the order.');});}
+      list.addEventListener('pointerup',end);list.addEventListener('pointercancel',end);
+    })();
     root.querySelector('#cadd').onclick=function(){openAddCrew(draw);};
     root.querySelector('#clist').onclick=async function(e){var mv=e.target.closest('[data-mv]');if(mv){var a=mv.getAttribute('data-mv').split('|'),d=a[1],dir=+a[2],ks=deptList(S.idx,d).map(function(p){return p.key;}),i=ks.indexOf(a[0]),j=i+dir;if(i<0||j<0||j>=ks.length)return;var t=ks[i];ks[i]=ks[j];ks[j]=t;S.data.order=S.data.order||{};S.data.order[d]=ks;draw();try{await adminApi('/admin/order',{dept:d,keys:ks});}catch(er){toast(er.message||'Could not save the order.');}return;}
       var b=e.target.closest('[data-k]');if(!b)return;var v=b.getAttribute('data-k'),i=v.indexOf('|');openCrewEdit(v.slice(0,i),v.slice(i+1),draw);};
