@@ -293,6 +293,23 @@ table.grid.mo tr.deptrow td{min-width:0}
   .sheet{max-width:560px}
 }
 @media(min-width:1500px){#app:has(.nav){padding-right:48px}#app:has(.nav) header.top,#app:has(.nav) #view{max-width:1360px}}
+/* phones turned sideways: give the schedule the height. Only the date row and names stay pinned, everything else scrolls with the rows. */
+@media (orientation:landscape) and (max-height:520px) and (max-width:959px){
+  header.top{position:static;padding:4px 0}
+  header.top .logo{height:26px}
+  .nav button{flex-direction:row;justify-content:center;gap:6px;padding:6px 0;font-size:11px}
+  .nav button svg{width:18px;height:18px}
+  .tablewrap{max-height:calc(100vh - 56px)}
+  #view.fs .tablewrap{max-height:none}
+  table.grid th,table.grid td{padding:3px 5px}
+  table.grid tr.deptrow td{padding:5px 12px}
+  table.grid tr.stk td,table.grid tr.stb td{position:static!important;top:auto!important;bottom:auto!important}
+  table.grid tr.stk td.name,table.grid tr.stb td.name{position:sticky!important;left:0}
+  .weeknav{margin:0 0 6px}.weeknav button{min-height:34px}.weeknav #fsToggle{width:34px;height:34px}
+  .filters{padding:0 14px 4px}.filters button{padding:4px 11px}
+  #view.fs{padding:6px 14px 4px}
+  #view.fs .row input{min-height:34px;padding-top:4px;padding-bottom:4px}
+}
 </style>
 </head>
 <body>
