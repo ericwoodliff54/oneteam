@@ -430,6 +430,44 @@ export class OneTeam {
       c.dirty.add('users'); this.audit(by, 'Removed the department ' + d + (gone ? ' (' + gone + ' unused accounts deleted)' : ''), { depts: [d] });
       await this.save(); return { ok: true };
     }
+    if (path === '/admin/adddept') {
+      if (!this.scope(actor).all) throw new HttpError(403, 'forbidden', 'Only all-department admins can add a department.');
+      const n = clip(String(b.name || ''), 40).trim();
+      if (!n || n.includes('|')) throw bad('Enter a department name (no | character).');
+      const all = new Set([...Object.keys(c.layers), ...Object.keys(m.joinCodes || {}), ...Object.values(c.users).flatMap((u) => u.depts || [])]);
+      if ([...all].some((x) => normKey(x) === normKey(n))) throw bad('There is already a department called ' + n + '.');
+      c.layers[n] = { entries: [], starts: [], ranges: [], weekly: false }; c.dirty.add('L:' + n);
+      m.joinCodes[n] = joinCode(); this.bump(n, by);
+      this.audit(by, 'Added the department ' + n, { depts: [n] }); await this.save(); return { ok: true };
+    }
+    if (path === '/admin/renamedept') {
+      if (!this.scope(actor).all) throw new HttpError(403, 'forbidden', 'Only all-department admins can rename a department.');
+      const d = String(b.dept || ''), n = clip(String(b.name || ''), 40).trim();
+      if (!d || !(c.layers[d] || m.joinCodes[d] || Object.values(c.users).some((u) => (u.depts || []).includes(d)))) throw bad('No such department.');
+      if (!n || n.includes('|')) throw bad('Enter a department name (no | character).');
+      if (n === d) return { ok: true };
+      const all = new Set([...Object.keys(c.layers), ...Object.keys(m.joinCodes || {}), ...Object.values(c.users).flatMap((u) => u.depts || [])]);
+      all.delete(d);
+      if ([...all].some((x) => normKey(x) === normKey(n))) throw bad('There is already a department called ' + n + '.');
+      if (c.layers[d]) { c.layers[n] = c.layers[d]; delete c.layers[d]; await this.state.storage.delete('L:' + d); c.dirty.delete('L:' + d); c.dirty.add('L:' + n); }
+      else { c.layers[n] = { entries: [], starts: [], ranges: [], weekly: false }; c.dirty.add('L:' + n); }
+      const mv = (o) => { if (o && Object.prototype.hasOwnProperty.call(o, d)) { o[n] = o[d]; delete o[d]; } };
+      mv(m.deptMeta); mv(m.joinCodes); mv(m.order); mv(m.edits.starts);
+      if (!m.joinCodes[n]) m.joinCodes[n] = joinCode();
+      const rekey = (o) => { for (const k of Object.keys(o || {})) { const i = k.indexOf('|'); if (i >= 0 && k.slice(i + 1) === d) { o[k.slice(0, i + 1) + n] = o[k]; delete o[k]; } } };
+      rekey(m.edits.cells); rekey(m.notes);
+      for (const u of Object.values(c.users)) {
+        if ((u.depts || []).includes(d)) u.depts = u.depts.map((x) => (x === d ? n : x));
+        if ((u.adminDepts || []).includes(d)) u.adminDepts = u.adminDepts.map((x) => (x === d ? n : x));
+      }
+      c.dirty.add('users');
+      for (const f of c.feed) if (f.dept === d) { f.dept = n; c.dirty.add('F'); }
+      const V = await this.loadVac(); let vc = 0; for (const it of V.items) if (it.dept === d) { it.dept = n; vc++; }
+      if (vc) { V.ver = (V.ver || 0) + 1; await this.state.storage.put('VAC', V); }
+      for (const h of m.history || []) if (h.dept === d) { h.dept = n; const rec = await this.state.storage.get('H:' + h.id); if (rec && rec.dept === d) { rec.dept = n; await this.state.storage.put('H:' + h.id, rec); } }
+      this.bump(n, by); this.audit(by, 'Renamed the department ' + d + ' to ' + n, { depts: [n] });
+      await this.save(); return { ok: true };
+    }
     if (path === '/admin/roster') {
       if (!this.scope(actor).all) throw new HttpError(403, 'forbidden', 'Only all-department admins can replace the crew list.');
       const src = b.depts && typeof b.depts === 'object' ? b.depts : {};
