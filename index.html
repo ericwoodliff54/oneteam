@@ -686,10 +686,10 @@ function homeDept(){try{var p=S.idx&&S.user&&S.idx.people.get(S.user.key);var h=
 function deptList(ix,d){var o=(S.data&&S.data.order&&S.data.order[d])||[],pos={};o.forEach(function(k,i){pos[k]=i;});return ix.list.filter(function(p){return p.depts.indexOf(d)>=0;}).sort(function(a,b){var x=pos[a.key],y=pos[b.key];x=x==null?1e6:x;y=y==null?1e6:y;return x-y||a.name.localeCompare(b.name);});}
 
 /* ---------- Daily tally + day notes ---------- */
-function shiftTok(t){var k=String(t||'').trim().toUpperCase().split(/[\s\/\-–—:(,]+/)[0];if(/^[ABC][1-3]$/.test(k))return k.charAt(0);if(/^X[1-3]$/.test(k))return 'X';return k;} /* A1-A3 are watch A, X1/X2 are crew; BC covers both B and C */
+function shiftTok(t){var k=String(t||'').trim().toUpperCase().split(/[\s\/\-–—:(,]+/)[0];if(/^[ABC][1-3P]$/.test(k))return k.charAt(0);if(/^X[1-3]$/.test(k))return 'X';if(k==='BX')return 'B';if(k==='XC')return 'C';return k;} /* A1-A3 are watch A, X1/X2 are crew; BC covers both B and C */
 function dayTally(dp,d){
   var x=0,a=0,b=0,c=0,crew=0; /* crew follows the sheet's Crew row: whole cells X, B, BC and T */
-  deptPeople(dp,d).forEach(function(p){var raw=String(cellText(p.key,dp,d)||'').trim().toUpperCase();if(raw==='X'||raw==='B'||raw==='BC'||raw==='T')crew++;var k=shiftTok(cellText(p.key,dp,d));if(k==='X')x++;else if(k==='A')a++;else if(k==='B')b++;else if(k==='C')c++;else if(k==='BC'){b++;c++;}});
+  deptPeople(dp,d).forEach(function(p){var raw=String(cellText(p.key,dp,d)||'').trim().toUpperCase();if(raw==='X'||raw==='B'||raw==='BC'||raw==='T')crew++;var ct=cellText(p.key,dp,d),k=shiftTok(ct);if(k==='X')x++;watchLetters(ct).forEach(function(L){if(L==='A')a++;else if(L==='B')b++;else c++;});});
   var w=a+b+c>0;return {x:x,a:a,b:b,c:c,crew:crew,hasW:w,flag:w&&(a!==1||b!==1||c!==1)};
 }
 function canTally(dp){var r=myRole();return !!r&&(r.all||r.depts.indexOf(dp)>=0);}
@@ -759,7 +759,8 @@ function cellText(pk,dept,iso){
   if(p&&p.depts.length&&p.depts.indexOf(dept)<0)return (iso.charAt(0)==='2'&&visitCell(raw,p))?raw:''; /* a department the person only visits: dated real shifts only */
   var h=visAt(pk,iso);if(h&&h!==dept)return ''; /* while visiting elsewhere the home cell is hidden */
   return raw;}
-var DEFAULT_CODES={'X':{type:'work',label:''},'NS':{type:'off',label:''},'O':{type:'work',label:'Work from home'},'4O':{type:'work',label:'Work from home'},'V':{type:'leave',label:''},'4V':{type:'leave',label:''},'SP':{type:'leave',label:''},'H':{type:'leave',label:''},'JD':{type:'leave',label:''},'PF':{type:'work',label:'PF shift · starts at the mech start time'},'.':{type:'off',label:''}};
+/* the codes the real schedule uses (its Codes tab); admins can still add or change codes */
+var DEFAULT_CODES={'X':{type:'work',label:'Crew time'},'X1':{type:'work',label:'Crew time \u00b7 1st shift or ship 1'},'X2':{type:'work',label:'Crew time \u00b7 2nd shift or ship 2'},'X3':{type:'work',label:'Crew time \u00b7 ship 3'},'A':{type:'work',label:'A watch 0000-0800 (midnight)'},'B':{type:'work',label:'B watch 0800-1600 (morning)'},'C':{type:'work',label:'C watch 1600-0000 (afternoon)'},'BC':{type:'work',label:'B and C watch 0800-0000'},'.A':{type:'work',label:'A double or training watch'},'.B':{type:'work',label:'B double or training watch'},'.C':{type:'work',label:'C double or training watch'},'BX':{type:'work',label:'B watch + crew time'},'XC':{type:'work',label:'Crew time + C watch'},'BP':{type:'work',label:'B watch \u00b7 purifier'},'CP':{type:'work',label:'C watch \u00b7 purifier'},'AP':{type:'work',label:'A watch \u00b7 purifier'},'A1':{type:'work',label:'A watch \u00b7 ship 1'},'A2':{type:'work',label:'A watch \u00b7 ship 2'},'A3':{type:'work',label:'A watch \u00b7 ship 3'},'B1':{type:'work',label:'B watch \u00b7 ship 1'},'B2':{type:'work',label:'B watch \u00b7 ship 2'},'B3':{type:'work',label:'B watch \u00b7 ship 3'},'C1':{type:'work',label:'C watch \u00b7 ship 1'},'C2':{type:'work',label:'C watch \u00b7 ship 2'},'C3':{type:'work',label:'C watch \u00b7 ship 3'},'M':{type:'work',label:'Maintenance'},'PF':{type:'work',label:'Post flight \u00b7 starts at the mech start time'},'XPF':{type:'work',label:'Crew time + post flight'},'TV':{type:'work',label:'TV site'},'CM':{type:'work',label:'Camera'},'NS':{type:'off',label:'Not scheduled'},'V':{type:'leave',label:'Vacation'},'4V':{type:'leave',label:'4 hours of vacation'},'CL':{type:'work',label:'Class or school'},'O':{type:'work',label:'Work from home'},'4O':{type:'work',label:'Work from home'},'R':{type:'work',label:'Work with repair station'},'H':{type:'leave',label:'Holiday'},'SP':{type:'leave',label:'Sick day'},'JD':{type:'leave',label:'Jury duty'},'.':{type:'off',label:''},'T':{type:'work',label:'Travel'},'T.':{type:'work',label:'Individual travel'},'T/FL':{type:'work',label:'Travel to Florida'},'T/CA':{type:'work',label:'Travel to California'},'T/OH':{type:'work',label:'Travel to Ohio'}};
 function codeInfo(t){var k=String(t||'').trim().toUpperCase();return (S.data&&S.data.codes&&S.data.codes[k])||DEFAULT_CODES[k]||null;}
 function shiftClass(t){
   t=String(t||'').trim();
@@ -774,10 +775,16 @@ function shiftClass(t){
   if(/morn|open|\bam\b/i.test(t))return 'am';if(/\bmid|\bday\b/i.test(t))return 'mid';if(/eve|close|\bpm\b/i.test(t))return 'pm';
   var bt=t.toUpperCase().split(/[\s\/\-–—:(,]+/)[0]||t;var s2=0;for(var i=0;i<bt.length;i++)s2+=bt.charCodeAt(i);return 'h'+(s2%6);
 }
-function colorClass(t){var k=shiftTok(t);
-  if(k==='A'||k==='B'||k==='C'||k==='BC')return 'cp'; /* purple */
-  if(k==='X')return 'cg'; /* green */
-  if(k==='NS'||k==='SP'||k==='V')return 'cr'; /* red */
+/* the watch letters a cell stands for: A, B, C and their ship or purifier forms, BC for both, Bx and xC for the watch part */
+function watchLetters(t){var k=String(t||'').trim().toUpperCase().split(/[\s\/\-–—:(,]+/)[0];
+  if(/^[ABC][1-3P]?$/.test(k))return [k.charAt(0)];if(k==='BC')return ['B','C'];if(k==='BX')return ['B'];if(k==='XC')return ['C'];return [];}
+function isWatchCode(t){var k=String(t||'').trim().toUpperCase().split(/[\s\/\-–—:(,]+/)[0];return watchLetters(t).length>0||/^\.[ABC]$/.test(k);}
+function colorClass(t){var k=shiftTok(t),k0=String(t||'').trim().toUpperCase().split(/[\s\/\-–—:(,]+/)[0];
+  if(isWatchCode(t))return 'cp'; /* purple */
+  if(k==='X'||/^X[1-3]$/.test(k0))return 'cg'; /* green */
+  if(k0==='XPF')return 'co';
+  if(/^T(\.|\/|$)/.test(k0)&&!/\d/.test(k0))return 'h0'; /* travel */
+  if(k==='NS'||k==='SP'||k==='V'||k==='4V')return 'cr'; /* red */
   if(k==='CA'||k==='FL'||k==='OH')return 'cb'; /* blue */
   if(k==='PF')return 'co'; /* yellow */
   return '';}
@@ -1610,7 +1617,7 @@ function viewToday(v){
 }
 
 /* ---------- boot ---------- */
-window.__tsched={dayTally:dayTally,isMonthLike:isMonthLike,cellText:cellText,visAt:visAt,schedDepts:schedDepts,pickVisitor:pickVisitor,parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,openCrewList:openCrewList,renderMain:renderMain,viewTeam:viewTeam,openDayInfo:openDayInfo,deptList:deptList,overWork:overWork,startFor:startFor,eventFor:eventFor,mechStart:mechStart,crewStart:crewStart,importPreview:importPreview,openImportHistory:openImportHistory};
+window.__tsched={chipClass:chipClass,watchLetters:watchLetters,dayTally:dayTally,isMonthLike:isMonthLike,cellText:cellText,visAt:visAt,schedDepts:schedDepts,pickVisitor:pickVisitor,parseSheet:parseSheet,readWorkbook:readWorkbook,buildIndex:buildIndex,shiftClass:shiftClass,S:S,parseDateCell:parseDateCell,api:api,refresh:refresh,openCrewEdit:openCrewEdit,openDeptReplace:openDeptReplace,openRosterReplace:openRosterReplace,openCrewList:openCrewList,renderMain:renderMain,viewTeam:viewTeam,openDayInfo:openDayInfo,deptList:deptList,overWork:overWork,startFor:startFor,eventFor:eventFor,mechStart:mechStart,crewStart:crewStart,importPreview:importPreview,openImportHistory:openImportHistory};
 boot();
 })();
 </script>
