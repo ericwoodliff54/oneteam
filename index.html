@@ -1334,13 +1334,13 @@ function openAdminPanel(){
     root.querySelector('#avac').onclick=function(){close();openVacImport();};
     root.querySelector('#acrew').onclick=openCrewList;
     root.querySelector('#ajoin').onclick=openJoinCodes;
-    root.querySelectorAll('[data-rn]').forEach(function(b){b.onclick=async function(){var d=b.getAttribute('data-rn'),inp=b.parentNode.querySelector('[data-dn]'),n=(inp.value||'').trim();if(!n||n===d){toast('Type the new name first.');return;}if(!confirm('Rename "'+d+'" to "'+n+'"? When you import a schedule, a tab labelled with the old name will not match it automatically.'))return;if(await doAdmin('/admin/renamedept',{dept:d,name:n},'Renamed to '+n+'.')){await refresh(true);close();render();}};});
+    root.querySelectorAll('[data-rn]').forEach(function(b){b.onclick=async function(){var d=b.getAttribute('data-rn'),inp=b.parentNode.querySelector('[data-dn]'),n=(inp.value||'').trim();if(!n||n===d){toast('Type the new name first.');return;}if(!await askConfirm('Rename department?','Rename “'+d+'” to “'+n+'”?\n\nThe schedule, crew, vacations and join code move with it. When you import a schedule, a tab labelled with the old name will not match it automatically.','Yes, rename'))return;if(await doAdmin('/admin/renamedept',{dept:d,name:n},'Renamed to '+n+'.')){await refresh(true);close();render();}};});
     async function vd(body,msg){try{var r=await adminApi('/admin/vacdept',body);S.vac={items:r.items,ver:r.ver,depts:r.depts||[]};toast(msg);close();openAdminPanel();}catch(e){toast((e&&e.message)||'Could not save.');}}
-    var av=root.querySelector('#addvd');if(av)av.onclick=function(){var n=(root.querySelector('#newvd').value||'').trim();if(!n){toast('Type a name.');return;}vd({op:'add',name:n},n+' added.');};
-    root.querySelectorAll('[data-vrn]').forEach(function(b){b.onclick=function(){var d=b.getAttribute('data-vrn'),n=(b.parentNode.querySelector('[data-vn]').value||'').trim();if(!n||n===d){toast('Type the new name first.');return;}vd({op:'rename',dept:d,name:n},'Renamed to '+n+'.');};});
-    root.querySelectorAll('[data-vdel]').forEach(function(b){b.onclick=function(){var d=b.getAttribute('data-vdel');if(!confirm('Remove "'+d+'" and every vacation entry in it? This cannot be undone.'))return;vd({op:'del',dept:d},d+' removed.');};});
-    var ad=root.querySelector('#adddept');if(ad)ad.onclick=async function(){var n=(root.querySelector('#newdept').value||'').trim();if(!n){toast('Type a department name.');return;}if(await doAdmin('/admin/adddept',{name:n},n+' added.')){await refresh(true);close();render();}};
-    root.querySelectorAll('[data-deldept]').forEach(function(b){b.onclick=async function(){var d=b.getAttribute('data-deldept');if(!confirm('Remove the department "'+d+'"? Its schedule, crew start times and join code are deleted and this cannot be undone.'))return;if(await doAdmin('/admin/deldept',{dept:d},d+' removed.')){close();render();}};});
+    var av=root.querySelector('#addvd');if(av)av.onclick=async function(){var n=(root.querySelector('#newvd').value||'').trim();if(!n){toast('Type a name.');return;}if(!await askConfirm('Add vacation-only department?','Add “'+n+'” to the Vacation page? It has no schedule or join code.','Yes, add'))return;vd({op:'add',name:n},n+' added.');};
+    root.querySelectorAll('[data-vrn]').forEach(function(b){b.onclick=async function(){var d=b.getAttribute('data-vrn'),n=(b.parentNode.querySelector('[data-vn]').value||'').trim();if(!n||n===d){toast('Type the new name first.');return;}if(!await askConfirm('Rename vacation department?','Rename “'+d+'” to “'+n+'”? Its vacation entries move with it.','Yes, rename'))return;vd({op:'rename',dept:d,name:n},'Renamed to '+n+'.');};});
+    root.querySelectorAll('[data-vdel]').forEach(function(b){b.onclick=async function(){var d=b.getAttribute('data-vdel');if(!await askConfirm('Remove '+d+'?','This deletes “'+d+'” and every vacation entry in it.\n\nThis cannot be undone.','Yes, remove '+d,true))return;vd({op:'del',dept:d},d+' removed.');};});
+    var ad=root.querySelector('#adddept');if(ad)ad.onclick=async function(){var n=(root.querySelector('#newdept').value||'').trim();if(!n){toast('Type a department name.');return;}if(!await askConfirm('Add department?','Add a new department called “'+n+'”? It starts empty with its own join code.','Yes, add'))return;if(await doAdmin('/admin/adddept',{name:n},n+' added.')){await refresh(true);close();render();}};
+    root.querySelectorAll('[data-deldept]').forEach(function(b){b.onclick=async function(){var d=b.getAttribute('data-deldept');if(!await askConfirm('Remove '+d+'?','This deletes the department’s schedule, crew start times and join code. People stay on their other departments, and accounts nobody has signed in to are deleted.\n\nThis cannot be undone.','Yes, remove '+d,true))return;if(await doAdmin('/admin/deldept',{dept:d},d+' removed.')){close();render();}};});
     var ar=root.querySelector('#aroles');if(ar)ar.onclick=openRoles;
     root.querySelector('#aupd').onclick=function(){close();S.tab='updates';renderMain();};
     root.querySelector('#achpin').onclick=openChangePin;
@@ -1388,6 +1388,11 @@ function openRosterReplace(){
 }
 
 /* ---------- Modal ---------- */
+function askConfirm(title,msg,okLabel,danger){return new Promise(function(res){var done=false;
+  sheetModal(title,'<div style="margin:2px 0 14px;white-space:pre-wrap">'+esc(msg)+'</div><div class="row" style="gap:8px"><button class="btn sec" data-no style="flex:1">Cancel</button><button class="btn'+(danger?' danger':'')+'" data-yes style="flex:1">'+esc(okLabel||'Confirm')+'</button></div>',function(root,close){
+    root.querySelector('[data-no]').onclick=function(){done=true;close();res(false);};
+    root.querySelector('[data-yes]').onclick=function(){done=true;close();res(true);};
+  },function(){if(!done){done=true;res(false);}});});}
 function sheetModal(title,html,after,onClose){
   var bg=document.createElement('div');bg.className='sheetbg';
   bg.innerHTML='<div class="sheet" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><div class="hd"><h2>'+esc(title)+'</h2><button class="iconbtn" data-x>Close</button></div><div data-body>'+html+'</div></div>';
