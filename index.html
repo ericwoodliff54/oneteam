@@ -1494,7 +1494,15 @@ function vacImportReview(sheets,fileName){
   if(!tabs.length){toast('No vacation tabs found. They are named like "Jan V".');return;}
   var G={},ignored=[];
   tabs.forEach(function(t){var r=parseVacSheet(t.aoa);ignored=ignored.concat(r.ignored);
-    Object.keys(r.groups).forEach(function(lb){var g=r.groups[lb],dept=existingDept(lb),x=G[dept]||(G[dept]={dept:dept,label:lb,days:[],from:'',to:'',tabs:0});x.days=x.days.concat(g.days);x.tabs++;if(g.from&&(!x.from||g.from<x.from))x.from=g.from;if(g.to&&(!x.to||g.to>x.to))x.to=g.to;});});
+    Object.keys(r.groups).forEach(function(lb){var g=r.groups[lb],dept=existingDept(lb);
+      function add(dp,label,days,viaLb){var x=G[dp]||(G[dp]={dept:dp,label:label,days:[],from:'',to:'',tabs:0,via:{}});x.days=x.days.concat(days);x.tabs++;if(viaLb)x.via[viaLb]=(x.via[viaLb]||0)+days.length;
+        days.forEach(function(d){if(!x.from||d.date<x.from)x.from=d.date;if(!x.to||d.date>x.to)x.to=d.date;});}
+      if((S.idx.depts||[]).indexOf(dept)>=0){add(dept,lb,g.days);if(g.from&&(!G[dept].from||g.from<G[dept].from))G[dept].from=g.from;if(g.to&&(!G[dept].to||g.to>G[dept].to))G[dept].to=g.to;return;}
+      /* a group that is not a department (Pilots): each person goes to the department they are crew in */
+      var mv={},rest=[];g.days.forEach(function(d){var p=vacPerson(d.name,null),hd=p&&p.depts&&p.depts[0];if(hd&&(S.idx.depts||[]).indexOf(hd)>=0){(mv[hd]||(mv[hd]=[])).push(d);}else rest.push(d);});
+      Object.keys(mv).forEach(function(hd){add(hd,hd,mv[hd],lb);});
+      if(rest.length||!Object.keys(mv).length){add(dept,lb,rest);if(g.from&&(!G[dept].from||g.from<G[dept].from))G[dept].from=g.from;if(g.to&&(!G[dept].to||g.to>G[dept].to))G[dept].to=g.to;}
+    });});
   var list=Object.keys(G).map(function(k){var g=G[k];g.items=mergeVacDays(g.days,g.dept);g.exists=S.idx.depts.indexOf(g.dept)>=0;g.allowed=vacCanEdit(g.dept)||(rl_all()&&true);
     g.unknown={};g.items.forEach(function(it){if(!vacPerson(it.name,g.dept))g.unknown[it.name]=1;});g.on=g.exists&&vacCanEdit(g.dept)&&g.items.length>0;return g;}).filter(function(g){return g.days.length||g.exists;});
   function rl_all(){var r=myRole();return !!(r&&r.all);}
@@ -1502,9 +1510,9 @@ function vacImportReview(sheets,fileName){
     '<div class="small muted" style="margin-bottom:8px">Entries for the departments you tick replace what is already on the board for the dates the file covers. Other dates and departments stay as they are.</div>'+
     '<div id="vgl">'+list.map(function(g,i){var allowed=vacCanEdit(g.dept)||(rl_all()&&!g.exists);var un=Object.keys(g.unknown);
       return '<label class="card" style="display:block;margin:8px 0"><input type="checkbox" data-vg="'+i+'"'+(g.on?' checked':'')+(allowed?'':' disabled')+'> <b>'+esc(g.label)+'</b>'+(g.dept!==g.label?' <span class="muted small">→ '+esc(g.dept)+'</span>':'')+
-      '<div class="small muted">'+g.items.length+' entries · '+g.from+' to '+g.to+(g.exists?'':' · not a department in OneTeam'+(allowed?'':' (owners and admins only)'))+(!g.exists||allowed?'':' · you are not an admin here')+'</div>'+
+      '<div class="small muted">'+g.items.length+' entries · '+g.from+' to '+g.to+(g.via&&Object.keys(g.via).length?' · includes '+Object.keys(g.via).map(function(k){return g.via[k]+' days from the '+esc(k)+' tab';}).join(', '):'')+(g.exists?'':' · not a department in OneTeam'+(allowed?'':' (owners and admins only)'))+(!g.exists||allowed?'':' · you are not an admin here')+'</div>'+
       (un.length?'<div class="small" style="margin-top:4px"><span class="muted">Not on the crew list (kept as typed):</span> '+esc(un.slice(0,14).join(', '))+(un.length>14?' +'+(un.length-14)+' more':'')+'</div>':'')+'</label>';}).join('')+'</div>'+
-    (ignored.length?'<details style="margin:8px 0"><summary>Cells that were not read ('+ignored.length+(ignored.length>=60?'+':'')+')</summary><div class="small muted">'+ignored.map(esc).join(' · ')+'</div></details>':'')+
+    (ignored.length?(function(){var c={},o=[];ignored.forEach(function(x){var k=x.toLowerCase();if(!c[k]){c[k]={t:x,n:0};o.push(c[k]);}c[k].n++;});return '<details style="margin:8px 0"><summary>Not imported: '+o.length+' different entries that are not vacations</summary><div class="small muted" style="margin-bottom:4px">Mostly pilot trip notes such as "Erbs A" or "Taylor 2A Trip", and stray text. They are left out.</div><div class="small muted">'+o.map(function(x){return esc(x.t)+(x.n>1?' ×'+x.n:'');}).join(' · ')+'</div></details>';})():'')+
     '<button class="btn block" id="vgo" style="margin-top:8px">Import</button>';
   sheetModal('Import vacation tabs',h,function(root,close){
     function upd(){var n=0;root.querySelectorAll('[data-vg]').forEach(function(c){if(c.checked)n+=list[+c.getAttribute('data-vg')].items.length;});var b=root.querySelector('#vgo');b.textContent='Import '+n+' entr'+(n===1?'y':'ies');b.disabled=!n;}
