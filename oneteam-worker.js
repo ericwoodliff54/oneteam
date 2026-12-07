@@ -112,6 +112,7 @@ export class OneTeam {
     dirty.add = (k) => { if (typeof k === 'string' && k.startsWith('L:')) { const d = k.slice(2); self.lv.set(d, (self.lv.get(d) || 0) + 1); } return origAdd(k); };
     this.cache = { meta: m, users, layers, feed, dirty };
     this.seedOwner();
+    this.normalizeRoles();
     return this.cache;
   }
   seedOwner() {
@@ -123,6 +124,9 @@ export class OneTeam {
     const u = c.users[key] || (c.users[key] = { key, name, depts: [], created: Date.now() });
     u.role = 'owner'; u.adminDepts = [];
     c.dirty.add('users');
+  }
+  normalizeRoles() {
+    for (const u of Object.values(this.cache.users)) if (u.role === 'deptadmin') { u.role = 'admin'; u.adminDepts = []; this.cache.dirty.add('users'); }
   }
   /* A person's key is permanent. Their name is the label used on the Excel sheets and can change. */
   lmap() { const m = new Map(); for (const u of Object.values(this.cache.users)) { const k = normKey(u.name); if (k && !m.has(k)) m.set(k, u.key); } return m; }
@@ -181,8 +185,7 @@ export class OneTeam {
     return tok;
   }
   scope(user) {
-    if (user.role === 'owner' || user.role === 'admin') return { all: true, depts: [] };
-    if (user.role === 'deptadmin') return { all: false, depts: user.adminDepts || [] };
+    if (user.role === 'owner' || user.role === 'admin' || user.role === 'deptadmin') return { all: true, depts: [] };
     return null;
   }
   canDept(user, dept) { const s = this.scope(user); return !!s && (s.all || s.depts.includes(dept)); }
@@ -256,8 +259,8 @@ export class OneTeam {
       if (!validPin(String(body.pin || ''))) throw bad('PIN must be 4 to 8 digits.', 'bad_pin');
       const code = String(body.code || '').trim();
       let ok = false;
-      if (u.role === 'owner') ok = !!this.env.SETUP_CODE && safeEq(code, String(this.env.SETUP_CODE));
-      else ok = (u.depts || []).some((d) => c.meta.joinCodes[d] && safeEq(code, c.meta.joinCodes[d]));
+      if (u.role === 'owner' && this.env.SETUP_CODE && safeEq(code, String(this.env.SETUP_CODE))) ok = true;
+      if (!ok) ok = (u.depts || []).some((d) => c.meta.joinCodes[d] && safeEq(code, c.meta.joinCodes[d]));
       if (!ok) { u.fails = (u.fails || 0) + 1; if (u.fails >= LOCK_AFTER_FAILS) { u.fails = 0; u.lockUntil = Date.now() + LOCK_MS; } await this.state.storage.put('users', c.users); throw new HttpError(401, 'bad_code', 'That join code is not right.'); }
       u.pin = await makePin(String(body.pin)); u.mustChange = false; u.fails = 0; u.lockUntil = 0;
       this.audit(u.name, u.name + ' joined', { key: u.key }); await this.save(); await this.state.storage.put('users', c.users);
@@ -462,7 +465,7 @@ export class OneTeam {
       for (const x of add) { const u = this.newUser(x.w.name); u.depts = x.w.depts.slice(); lm2.set(x.k, u.key); }
       if (owner && !keptKeys.has(owner.key)) owner.depts = [];
       for (const u of Object.values(c.users)) { if (u.role === 'owner') continue; if (u.role !== 'member') { u.role = 'member'; u.adminDepts = []; } }
-      for (const k of adm) { const u = c.users[lm2.get(k)]; if (!u || u.role === 'owner') continue; u.role = 'deptadmin'; u.adminDepts = want.get(k).depts.slice(); await this.invalidateSessions(u.key, true); }
+      for (const k of adm) { const u = c.users[lm2.get(k)]; if (!u || u.role === 'owner') continue; u.role = 'admin'; u.adminDepts = []; await this.invalidateSessions(u.key, true); }
       for (const k of allAdm) { const u = c.users[lm2.get(k)]; if (!u || u.role === 'owner') continue; u.role = 'admin'; u.adminDepts = []; await this.invalidateSessions(u.key, true); }
       for (const d of Object.keys(c.layers)) {
         const L = c.layers[d], dr = dropFrom[d]; if (!dr || !dr.size) continue;
@@ -838,17 +841,17 @@ export class OneTeam {
       u.pin = null; u.mustChange = false; await this.invalidateSessions(u.key);
       this.audit(by, 'Cleared PIN for ' + u.name + ' (they rejoin with the join code)', { key: u.key, dept: u.depts[0] });
     } else if (op === 'role') {
-      const role = b.role;
-      if (!['member', 'deptadmin', 'admin'].includes(role)) throw bad('Bad role.');
-      if (u.role === 'owner') throw new HttpError(403, 'forbidden', 'The owner’s role cannot change.');
-      if (actor.role !== 'owner' && (role === 'admin' || u.role === 'admin')) throw new HttpError(403, 'forbidden', 'Only the owner can add or remove administrators.');
+      const role = b.role === 'deptadmin' ? 'admin' : b.role; // every administrator covers the whole organization
+      if (!['member', 'admin', 'owner'].includes(role)) throw bad('Bad role.');
+      if (u.role === 'owner' && (actor.role !== 'owner' || actor.key === u.key)) throw new HttpError(403, 'forbidden', 'An owner’s role can only be changed by another owner.');
+      if (actor.role !== 'owner' && (role !== 'member' || u.role !== 'member')) throw new HttpError(403, 'forbidden', 'Only an owner can add or remove administrators.');
       if (role === 'deptadmin') {
         const ds = (Array.isArray(b.depts) ? b.depts : []).filter((d) => typeof d === 'string' && this.canDept(actor, d));
         if (!ds.length) throw bad('Pick at least one department.');
         u.adminDepts = ds;
       } else u.adminDepts = [];
       u.role = role;
-      this.audit(by, u.name + ' is now ' + (role === 'member' ? 'a regular member' : role === 'admin' ? 'an administrator' : 'a department admin (' + u.adminDepts.join(', ') + ')'), { key: u.key });
+      this.audit(by, u.name + ' is now ' + (role === 'member' ? 'a regular member' : role === 'owner' ? 'an owner' : 'an administrator'), { key: u.key });
       await this.invalidateSessions(u.key, true);
     } else throw bad('Unknown action.');
     c.dirty.add('users'); await this.save(); return { ok: true };

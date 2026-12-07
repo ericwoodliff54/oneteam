@@ -864,8 +864,8 @@ async function doAdmin(path,body,okMsg){
   try{await adminApi(path,body);await refresh(true);if(okMsg)toast(okMsg);return true;}
   catch(e){if(e&&e.message)toast(e.message);return false;}
 }
-function myRole(){var m=S.me;if(!m)return null;if(m.role==='owner'||m.role==='admin')return {all:true,depts:[],role:m.role};if(m.role==='deptadmin')return {all:false,depts:m.adminDepts||[],role:m.role};return null;}
-function roleLabel(m){return m.role==='owner'?'Owner':m.role==='admin'?'Administrator · all departments':m.role==='deptadmin'?'Department admin · '+(m.adminDepts||[]).join(', '):'';}
+function myRole(){var m=S.me;if(!m)return null;if(m.role==='owner'||m.role==='admin'||m.role==='deptadmin')return {all:true,depts:[],role:m.role};return null;}
+function roleLabel(m){return m.role==='owner'?'Owner':(m.role==='admin'||m.role==='deptadmin')?'Administrator · all departments':'';}
 
 /* ---------- Rendering shell ---------- */
 var $app=document.getElementById('app'),$layer=document.getElementById('layer');
@@ -1059,7 +1059,7 @@ function userRec(key){return (S.data.users||[]).filter(function(u){return u.key=
 function openCrewEdit(key,dp,done){
   if(!canDept(dp)){toast('You can only manage your own departments.');return;}
   var p=S.idx.people.get(key);if(!p)return;var rec=userRec(key);
-  sheetModal(p.name,'<div class="muted small" style="margin:-4px 0 8px">'+esc(p.depts.join(' · '))+(rec.role&&rec.role!=='member'?' · '+esc(rec.role==='deptadmin'?'dept admin':rec.role):'')+'</div><label class="f">Name on the sheets</label><input type="text" id="cn" value="'+esc(p.name)+'" maxlength="40"><div class="small muted" style="margin-top:4px">Must match how they are written in the Excel file. Changing it keeps their account, PIN and history.</div><button class="btn sec block" id="cnsave" style="margin-top:8px">Save name</button>'+
+  sheetModal(p.name,'<div class="muted small" style="margin:-4px 0 8px">'+esc(p.depts.join(' · '))+(rec.role&&rec.role!=='member'?' · '+esc(rec.role==='deptadmin'?'admin':rec.role):'')+'</div><label class="f">Name on the sheets</label><input type="text" id="cn" value="'+esc(p.name)+'" maxlength="40"><div class="small muted" style="margin-top:4px">Must match how they are written in the Excel file. Changing it keeps their account, PIN and history.</div><button class="btn sec block" id="cnsave" style="margin-top:8px">Save name</button>'+
     '<label class="f" style="margin-top:14px">'+(rec.hasPin?'Sign-in link (also lets them set a new PIN)':'Invite link')+'</label><div id="cinvbox"></div><button class="btn block" id="cinv" style="margin-top:6px">'+(rec.invite?'Make a new link':'Make invite link')+'</button>'+
     '<label class="f" style="margin-top:14px">PIN · '+(rec.hasPin?'joined':'has not joined yet')+'</label><input type="password" inputmode="numeric" maxlength="8" id="cp" placeholder="Temporary PIN, 4 to 8 digits" autocomplete="new-password"><div class="row" style="margin-top:8px"><button class="btn sec" id="cpset" style="flex:1">Set temporary PIN</button><button class="btn sec" id="cpclr" style="flex:1">Reset (rejoin)</button></div><div class="small muted" style="margin-top:6px">A temporary PIN must be changed by the person at their next sign-in. Reset signs them out everywhere. Send them a new invite link to rejoin.</div>'+
     '<button class="btn danger block" id="cdel" style="margin-top:18px">Remove from '+esc(dp)+'</button>',function(root,close){
@@ -1108,17 +1108,17 @@ function openCrewList(){
 /* Administrators */
 function openRoles(){
   var owner=S.me.role==='owner',ds=adminDepts();
-  sheetModal('Administrators','<div class="small muted" style="margin-bottom:8px">Administrators can import schedules, edit days and crew start times, and manage crew and PINs. A department admin can only change the departments they are assigned. '+(owner?'':'Only the owner can add or remove administrators for all departments.')+'</div><div id="rlist"></div><div class="card" style="margin-top:10px"><h2>Give someone admin access</h2><select id="rp">'+S.idx.list.map(function(p){return '<option value="'+esc(p.key)+'">'+esc(p.name)+' ('+esc(p.depts.join(', '))+')</option>';}).join('')+'</select><select id="rr" style="margin-top:8px"><option value="deptadmin">Department admin</option>'+(owner?'<option value="admin">Administrator (all departments)</option>':'')+'</select><div id="rd" style="margin:8px 0">'+ds.map(function(d){return '<label class="row" style="gap:8px;margin:4px 0"><input type="checkbox" data-d="'+esc(d)+'" style="width:auto;min-height:0"> '+esc(d)+'</label>';}).join('')+'</div><button class="btn block" id="radd">Save</button></div>',function(root){
+  sheetModal('Administrators','<div class="small muted" style="margin-bottom:8px">Administrators can import schedules, edit days and crew start times, and manage crew and PINs. Every administrator can work in all departments. Owners can also add and remove administrators and other owners. '+(owner?'':'Only an owner can add or remove administrators.')+'</div><div id="rlist"></div><div class="card" style="margin-top:10px"><h2>Give someone admin access</h2><select id="rp">'+S.idx.list.map(function(p){return '<option value="'+esc(p.key)+'">'+esc(p.name)+' ('+esc(p.depts.join(', '))+')</option>';}).join('')+'</select><select id="rr" style="margin-top:8px"><option value="admin">Administrator (all departments)</option>'+(owner?'<option value="owner">Owner (can also add and remove administrators)</option>':'')+'</select><button class="btn block" id="radd">Save</button></div>',function(root){
     function draw(){
       var us=(S.data.users||[]).filter(function(u){return u.role&&u.role!=='member';});
-      root.querySelector('#rlist').innerHTML=us.map(function(u){var removable=u.role!=='owner'&&(owner||u.role==='deptadmin');return '<div class="card row" style="justify-content:space-between"><div><b>'+esc(u.name)+'</b><div class="small muted">'+(u.role==='owner'?'Owner':u.role==='admin'?'Administrator · all departments':'Department admin · '+esc((u.adminDepts||[]).join(', ')))+'</div></div>'+(removable?'<button class="btn danger" data-rm="'+esc(u.key)+'" style="min-height:36px;padding:6px 12px">Remove</button>':'')+'</div>';}).join('')||'<div class="muted small">No administrators yet.</div>';
+      root.querySelector('#rlist').innerHTML=us.map(function(u){var removable=owner&&u.key!==S.me.key;return '<div class="card row" style="justify-content:space-between"><div><b>'+esc(u.name)+'</b><div class="small muted">'+(u.role==='owner'?'Owner':'Administrator · all departments')+'</div></div>'+(removable?'<button class="btn danger" data-rm="'+esc(u.key)+'" style="min-height:36px;padding:6px 12px">Remove</button>':'')+'</div>';}).join('')||'<div class="muted small">No administrators yet.</div>';
     }
     draw();
     root.querySelector('#rlist').onclick=async function(e){var b=e.target.closest('[data-rm]');if(!b)return;if(!confirm('Remove admin access?'))return;if(await doAdmin('/admin/user',{op:'role',key:b.getAttribute('data-rm'),role:'member'},'Removed.'))draw();};
-    root.querySelector('#rr').onchange=function(){root.querySelector('#rd').style.display=this.value==='admin'?'none':'';};
+    
     root.querySelector('#radd').onclick=async function(){
       var k=root.querySelector('#rp').value,role=root.querySelector('#rr').value,dsel=[].slice.call(root.querySelectorAll('[data-d]:checked')).map(function(x){return x.getAttribute('data-d');});
-      if(role==='deptadmin'&&!dsel.length){toast('Pick at least one department.');return;}
+      
       if(await doAdmin('/admin/user',{op:'role',key:k,role:role,depts:dsel},'Saved.'))draw();
     };
   });
