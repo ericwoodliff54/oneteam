@@ -362,7 +362,7 @@ export class OneTeam {
         if (!isIso(it.start) || !isIso(it.end) || it.end < it.start) throw bad('Check the dates.');
         if ((Date.parse(it.end) - Date.parse(it.start)) / 86400000 > 366) throw bad('A vacation can be at most a year long.');
         const code = clip(String(it.code || 'V').trim().toUpperCase(), 12) || 'V'; if (!CODE.test(code)) throw bad('Bad code.');
-        return { id: id || rand(6), dept, name, key: normKey(name), start: it.start, end: it.end, code, requested: clip(String(it.requested || ''), 16), rank: Math.max(0, Math.min(99, parseInt(it.rank, 10) || 0)), note: clip(String(it.note || ''), 120) };
+        return { id: id || rand(6), dept, name, key: normKey(name), start: it.start, end: it.end, code, requested: clip(String(it.requested || ''), 16), rank: Math.max(0, Math.min(99, parseInt(it.rank, 10) || 0)), ord: Math.max(0, Math.min(999, parseInt(it.ord, 10) || 0)), note: clip(String(it.note || ''), 120) };
       };
       if (b.op === 'save') {
         const idx = b.item && b.item.id ? V.items.findIndex((x) => x.id === b.item.id) : -1;

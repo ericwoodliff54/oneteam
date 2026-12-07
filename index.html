@@ -1383,25 +1383,26 @@ function parseVacSheet(aoa){
   var groups={},ignored=[],starts=[];
   for(var r=0;r<aoa.length;r++){var a=String((aoa[r]||[])[0]||'').trim();if(a&&a.length<=30&&!/!/.test(a)&&!/^\d{4}-\d\d-\d\d$/.test(a)&&!/^notes?:?$/i.test(a))starts.push({r:r,label:a});}
   starts.forEach(function(st,i){
-    var end=i+1<starts.length?starts[i+1].r:aoa.length,cur=null,g=groups[st.label]||(groups[st.label]={days:[],from:'',to:''});
+    var end=i+1<starts.length?starts[i+1].r:aoa.length,cur=null,curR=0,g=groups[st.label]||(groups[st.label]={days:[],from:'',to:''});
     for(var r2=st.r;r2<end;r2++){var row=aoa[r2]||[],dates={},n=0;
       row.forEach(function(v,c){var s=String(v==null?'':v).trim();if(/^\d{4}-\d\d-\d\d$/.test(s)){dates[c]=s;n++;if(!g.from||s<g.from)g.from=s;if(!g.to||s>g.to)g.to=s;}});
-      if(n){cur=dates;continue;}
+      if(n){cur=dates;curR=r2;continue;}
       if(!cur)continue;
       row.forEach(function(v,c){if(c===0)return;var s=String(v==null?'':v).trim();if(!s||s==='.')return;var iso=cur[c]||cur[c-1];if(!iso)return;
         var e=parseVacCell(s);if(!e){if(!/^(\s|\.)*$/.test(s)&&ignored.length<60&&!/!/.test(s))ignored.push(s);return;}
         if(!e.code&&!e.requested&&!vacPerson(e.name,st.label)){if(ignored.length<60)ignored.push(s);return;}
-        g.days.push({date:iso,name:e.name,code:e.code||'V',requested:e.requested,rank:e.rank,note:e.note});});
+        g.days.push({date:iso,name:e.name,code:e.code||'V',requested:e.requested,rank:e.rank,note:e.note,ord:r2-curR});});
     }
   });
   return {groups:groups,ignored:ignored};
 }
+function vacCmp(a,b){var ra=a.rank||99,rb=b.rank||99;if(ra!==rb)return ra-rb;var oa=a.ord||0,ob=b.ord||0;if(oa!==ob)return oa-ob;return a.name<b.name?-1:a.name>b.name?1:0;}
 /* consecutive days for the same person and kind become one entry */
 function mergeVacDays(days,dept){
   var by={};days.forEach(function(d){var k=[normKey(d.name),d.code,d.requested,d.rank,d.note].join('|');(by[k]||(by[k]=[])).push(d);});
   var out=[];Object.keys(by).forEach(function(k){var ds=by[k].slice().sort(function(a,b){return a.date<b.date?-1:1;}),cur=null,seen={};
-    ds.forEach(function(d){if(seen[d.date])return;seen[d.date]=1;if(cur&&addDays(cur.end,1)===d.date){cur.end=d.date;}else{cur={dept:dept,name:d.name,start:d.date,end:d.date,code:d.code,requested:d.requested,rank:d.rank,note:d.note};out.push(cur);}});});
-  return out.sort(function(a,b){return a.start<b.start?-1:a.start>b.start?1:a.name<b.name?-1:1;});
+    ds.forEach(function(d){if(seen[d.date])return;seen[d.date]=1;if(cur&&addDays(cur.end,1)===d.date){cur.end=d.date;if(d.ord&&(!cur.ord||d.ord<cur.ord))cur.ord=d.ord;}else{cur={dept:dept,name:d.name,start:d.date,end:d.date,code:d.code,requested:d.requested,rank:d.rank,note:d.note,ord:d.ord||0};out.push(cur);}});});
+  return out.sort(function(a,b){return a.start<b.start?-1:a.start>b.start?1:vacCmp(a,b);});
 }
 function vacCanEdit(dept){var r=myRole();return !!r&&(r.all||r.depts.indexOf(dept)>=0);}
 async function loadVac(){try{var r=await api('/vacation');var ch=!S.vac||S.vac.ver!==r.ver;S.vac=r;return ch;}catch(e){if(!S.vac)S.vac={items:[],ver:0,err:true};return false;}}
@@ -1422,7 +1423,7 @@ function viewVac(v){
   if(!S.vdept||(S.vdept!=='All'&&depts.indexOf(S.vdept)<0))S.vdept='All';
   if(!S.vmonth)S.vmonth=todayIso().slice(0,8)+'01';
   var mp=isoParts(S.vmonth),first=S.vmonth,last=addDays(mkIso(mp.m===12?mp.y+1:mp.y,mp.m===12?1:mp.m+1,1),-1),q=(S.vq||'').toLowerCase().trim();
-  var shown=items.filter(function(it){return (S.vdept==='All'||it.dept===S.vdept)&&it.start<=last&&it.end>=first&&(!q||it.name.toLowerCase().indexOf(q)>=0);}).sort(function(a,b){return a.start<b.start?-1:a.start>b.start?1:a.name<b.name?-1:1;});
+  var shown=items.filter(function(it){return (S.vdept==='All'||it.dept===S.vdept)&&it.start<=last&&it.end>=first&&(!q||it.name.toLowerCase().indexOf(q)>=0);}).sort(function(a,b){return a.start<b.start?-1:a.start>b.start?1:vacCmp(a,b);});
   var canAdd=!!myRole(),h='<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0">Vacation</h2><div class="row" style="gap:8px">'+(canAdd?'<button class="btn sec" id="vimp">Import tabs</button><button class="btn" id="vadd">＋ Add</button>':'')+'</div></div>'+
    '<div class="vbar"><select id="vd" aria-label="Department"><option value="All">All departments</option>'+depts.map(function(d){return '<option'+(d===S.vdept?' selected':'')+'>'+esc(d)+'</option>';}).join('')+'</select>'+
    '<input type="search" id="vq" aria-label="Search names" placeholder="Search names" value="'+esc(S.vq||'')+'">'+
@@ -1433,7 +1434,7 @@ function viewVac(v){
     h+='<div class="vbcal"><div class="vbh">'+DOWS.map(function(d){return '<div>'+d+'</div>';}).join('')+'</div><div class="vbg">';
     for(var i=0;i<42;i++){var d=addDays(st,i),inM=d>=first&&d<=last;if(i>=35&&!inM&&i%7===0)break;
       var on=shown.length||true?items.filter(function(it){return (S.vdept==='All'||it.dept===S.vdept)&&vacOn(it,d)&&(!q||it.name.toLowerCase().indexOf(q)>=0);}):[];
-      on.sort(function(a,b){return a.name<b.name?-1:1;});
+      on.sort(vacCmp);
       h+='<div class="vbd'+(inM?'':' out')+(d===todayIso()?' td':'')+'"'+(on.length?' data-vday="'+d+'"':'')+'><div class="vbn">'+isoParts(d).d+'</div>'+on.slice(0,3).map(function(it){return '<div class="vbc '+vacCls(it.code)+'">'+esc(it.name)+(it.code!=='V'?' · '+esc(it.code):'')+'</div>';}).join('')+(on.length>3?'<div class="vbmore">+'+(on.length-3)+' more</div>':'')+'</div>';}
     h+='</div></div>';
   }else{
@@ -1450,7 +1451,7 @@ function viewVac(v){
   var im=v.querySelector('#vimp');if(im)im.onclick=openVacImport;
 }
 function openVacDay(iso){
-  var on=(S.vac.items||[]).filter(function(it){return (S.vdept==='All'||it.dept===S.vdept)&&vacOn(it,iso);}).sort(function(a,b){return a.name<b.name?-1:1;});
+  var on=(S.vac.items||[]).filter(function(it){return (S.vdept==='All'||it.dept===S.vdept)&&vacOn(it,iso);}).sort(vacCmp);
   sheetModal(fmtDay(iso),on.map(function(it){return vacRowHtml(it,true);}).join('')||'<div class="muted">Nobody.</div>',function(root,close){
     root.querySelectorAll('[data-vid]').forEach(function(r){r.onclick=function(){var it=(S.vac.items||[]).filter(function(x){return x.id===r.getAttribute('data-vid');})[0];close();if(it)openVacEdit(it);};});});
 }
@@ -1474,7 +1475,7 @@ function openVacEdit(it,def){
     root.querySelector('#fs').onchange=function(){var e=root.querySelector('#fe');if(e.value<this.value)e.value=this.value;};
     root.querySelector('#fsave').onclick=async function(){
       var c=root.querySelector('#fc').value;if(c==='*')c=root.querySelector('#fco').value.trim().toUpperCase();
-      var item={id:it?it.id:undefined,dept:root.querySelector('#fd').value,name:root.querySelector('#fn').value.trim(),start:root.querySelector('#fs').value,end:root.querySelector('#fe').value,code:c||'V',requested:root.querySelector('#fr').value.trim(),rank:root.querySelector('#fk').value,note:root.querySelector('#fnote').value.trim()};
+      var item={id:it?it.id:undefined,dept:root.querySelector('#fd').value,name:root.querySelector('#fn').value.trim(),start:root.querySelector('#fs').value,end:root.querySelector('#fe').value,code:c||'V',requested:root.querySelector('#fr').value.trim(),rank:root.querySelector('#fk').value,ord:it?it.ord:0,note:root.querySelector('#fnote').value.trim()};
       if(!item.name){toast('Enter a name.');return;}if(!item.start||!item.end||item.end<item.start){toast('Check the dates.');return;}
       var b=this;b.disabled=true;try{var r=await adminApi('/admin/vac',{op:'save',item:item});S.vac={items:r.items,ver:r.ver};close();renderMain();toast('Saved.');}catch(e){b.disabled=false;toast(e.message||'Could not save.');}};
     var dl=root.querySelector('#fdel');if(dl)dl.onclick=async function(){if(!confirm('Delete this vacation entry?'))return;try{var r=await adminApi('/admin/vac',{op:'del',id:it.id});S.vac={items:r.items,ver:r.ver};close();renderMain();toast('Deleted.');}catch(e){toast(e.message||'Could not delete.');}};
